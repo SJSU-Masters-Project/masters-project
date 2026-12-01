@@ -1,0 +1,192 @@
+"""Matching v1 primitives shared by the API and isolated worker; stdlib only.
+
+Import with backend on PYTHONPATH. Sources are immutable snapshots. Evidence offsets
+are Python/Unicode code-point offsets within an individual source's exact text.
+"""
+
+import hashlib
+import json
+
+SCHEMA_VERSION = "matching.v1"
+DEFAULT_MODEL = "minilm_cosine_v1"
+RUN_STATUSES = ("requested", "running", "done", "failed")
+MODEL_SPECS = {
+    DEFAULT_MODEL: {
+        "name": DEFAULT_MODEL,
+        "checkpoint": "sentence-transformers/all-MiniLM-L6-v2",
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "score_type": "cosine_similarity",
+    }
+}
+DEFAULT_SCORING_CONFIG = {
+    "max_seq_length": 256,
+    "max_chars": 4000,
+    "normalize_embeddings": True,
+}
+
+
+class SourceUnavailable(ValueError):
+    """A stable input-error code, never raw document content."""
+
+    def __init__(self, code):
+        self.code = code
+        super().__init__(code)
+
+
+def _json_default(value):
+    if type(value).__name__ == "ObjectId":
+        return str(value)
+    raise TypeError(f"Unsupported fingerprint type: {type(value).__name__}")
+
+
+def canonical_json(value):
+    return json.dumps(
+        value,
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        allow_nan=False,
+        default=_json_default,
+    )
+
+
+def text_hash(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def fingerprint(value):
+    return text_hash(canonical_json(value))
+
+
+def model_metadata(name=DEFAULT_MODEL):
+    if name not in MODEL_SPECS:
+        raise ValueError("model_unavailable")
+    return dict(MODEL_SPECS[name])
+
+
+def _source(kind, source_id, text):
+    return {"kind": kind, "source_id": str(source_id), "text": text, "text_sha256": text_hash(text)}
+
+
+def build_candidate_source(profile, resume=None):
+    """Resume first, then canonical qualification-related profile fields.
+
+    Dedicated name/contact/personal fields are excluded. This is not a claim that
+    free text is anonymized. Explicit primary resumes must be owned, active and
+    extracted; do not silently replace an unavailable primary resume.
+    """
+    if not profile or not profile.get("_id") or not profile.get("user_id"):
+        raise SourceUnavailable("profile_missing")
+    candidate_id = str(profile["user_id"])
+    career = profile.get("career") or {}
+    primary = str(career["resumeId"]) if career.get("resumeId") else None
+    projection = {
+        "headline": career.get("headline") or "",
+        "skills": career.get("skills") or [],
+        **{
+            key: profile.get(key)
+            for key in ("sections", "education", "academic", "certifications", "achievements")
+        },
+    }
+    sources = []
+    if primary:
+        if (
+            not resume
+            or str(resume.get("_id")) != primary
+            or str(resume.get("user_id")) != candidate_id
+            or resume.get("deleted_at") is not None
+        ):
+            raise SourceUnavailable("primary_resume_missing")
+        if (
+            resume.get("text_status") != "done"
+            or not isinstance(resume.get("text"), str)
+            or not resume["text"].strip()
+        ):
+            raise SourceUnavailable("primary_resume_not_ready")
+        sources.append(_source("resume", primary, resume["text"]))
+    elif resume is not None:
+        raise SourceUnavailable("resume_not_selected")
+    if any(projection.values()):
+        sources.append(_source("profile", profile["_id"], canonical_json(projection)))
+    if not sources:
+        raise SourceUnavailable("candidate_text_empty")
+    revision = fingerprint(
+        {
+            "schema_version": SCHEMA_VERSION,
+            "candidate_id": candidate_id,
+            "primary_resume_id": primary,
+            "sources": [{k: s[k] for k in ("kind", "source_id", "text_sha256")} for s in sources],
+        }
+    )
+    return {
+        "candidate_id": candidate_id,
+        "primary_resume_id": primary,
+        "sources": sources,
+        "text": "\n\n".join(s["text"] for s in sources),
+        "revision": revision,
+    }
+
+
+def build_job_source(job):
+    if not job or not job.get("_id") or not isinstance(job.get("description"), str):
+        raise SourceUnavailable("job_text_missing")
+    if not job["description"].strip():
+        raise SourceUnavailable("job_text_empty")
+    skills = [
+        {"name": s["name"], "required": bool(s.get("required"))}
+        for s in job.get("skills", [])
+        if s.get("name")
+    ]
+    source = _source("job", job["_id"], job["description"])
+    source.update(
+        {
+            "required_skills": list(dict.fromkeys(s["name"] for s in skills if s["required"])),
+            "revision": fingerprint(
+                {
+                    "schema_version": SCHEMA_VERSION,
+                    "job_id": str(job["_id"]),
+                    "title": job.get("title") or "",
+                    "text_sha256": source["text_sha256"],
+                    "skills": skills,
+                    "status": job.get("status"),
+                }
+            ),
+        }
+    )
+    return source
+
+
+def job_pool_revision(jobs):
+    sources = [build_job_source(j) for j in jobs if j.get("status") == "open"]
+    if len({s["source_id"] for s in sources}) != len(sources):
+        raise ValueError("duplicate_job_id")
+    return fingerprint(
+        sorted(
+            [{"job_id": s["source_id"], "revision": s["revision"]} for s in sources],
+            key=lambda s: s["job_id"],
+        )
+    )
+
+
+def validate_evidence(item, sources):
+    matches = [
+        s
+        for s in sources
+        if s["kind"] == item.get("source_kind") and s["source_id"] == str(item.get("source_id"))
+    ]
+    if len(matches) != 1:
+        raise ValueError("evidence_source_unknown")
+    source = matches[0]
+    start, end, quote = item.get("start"), item.get("end"), item.get("quote")
+    if (
+        source["text_sha256"] != text_hash(source["text"])
+        or item.get("text_sha256") != source["text_sha256"]
+        or type(start) is not int
+        or type(end) is not int
+        or not isinstance(quote, str)
+        or not quote
+        or not 0 <= start < end <= len(source["text"])
+        or source["text"][start:end] != quote
+    ):
+        raise ValueError("evidence_content_mismatch")
+    return True

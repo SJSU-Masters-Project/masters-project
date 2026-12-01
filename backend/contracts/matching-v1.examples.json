@@ -1,0 +1,156 @@
+{
+  "fixture_only": true,
+  "note": "Synthetic contract examples, not Djinni demo data or measured results.",
+  "raw_profile": {
+    "_id": "000000000000000000000002",
+    "user_id": "000000000000000000000001",
+    "career": {
+      "headline": "Backend engineer",
+      "skills": [
+        "Python"
+      ],
+      "resumeId": "000000000000000000000003"
+    },
+    "sections": []
+  },
+  "raw_resume": {
+    "_id": "000000000000000000000003",
+    "user_id": "000000000000000000000001",
+    "text_status": "done",
+    "text": "Built Python services.",
+    "deleted_at": null
+  },
+  "raw_job": {
+    "_id": "000000000000000000000004",
+    "title": "Python engineer",
+    "description": "Build Python services.",
+    "status": "open",
+    "skills": [
+      {
+        "name": "Python",
+        "required": true
+      }
+    ]
+  },
+  "candidate_source": {
+    "candidate_id": "000000000000000000000001",
+    "primary_resume_id": "000000000000000000000003",
+    "sources": [
+      {
+        "kind": "resume",
+        "source_id": "000000000000000000000003",
+        "text": "Built Python services.",
+        "text_sha256": "f70a4298fd9c6fc77dc1b3ef89d226670516a0a8b657adf650e0ef18ff6163ea"
+      },
+      {
+        "kind": "profile",
+        "source_id": "000000000000000000000002",
+        "text": "{\"academic\":null,\"achievements\":null,\"certifications\":null,\"education\":null,\"headline\":\"Backend engineer\",\"sections\":[],\"skills\":[\"Python\"]}",
+        "text_sha256": "9b165e22af22ae738e3235212666778bc399d6a67029e463ca464d3e0d9c7b33"
+      }
+    ],
+    "text": "Built Python services.\n\n{\"academic\":null,\"achievements\":null,\"certifications\":null,\"education\":null,\"headline\":\"Backend engineer\",\"sections\":[],\"skills\":[\"Python\"]}",
+    "revision": "146a201d122612d6e285572587a3706424d901351bfb7c8a4e860a305beeb343"
+  },
+  "job_source": {
+    "kind": "job",
+    "source_id": "000000000000000000000004",
+    "text": "Build Python services.",
+    "text_sha256": "11a569574a6fae08fd44560a822f35b60f66ad61132624b10877f018e5e37183",
+    "required_skills": [
+      "Python"
+    ],
+    "revision": "95ff7d5f632a055cf9c510f177a151abd76576388bb35f207f2d0c83c9772c8e"
+  },
+  "job_pool_revision": "140afc2626378845d9fbeceb4c2271262dfdaa6253e886c824cba5e78ed5b02b",
+  "request": {
+    "model": "minilm_cosine_v1"
+  },
+  "requested_response": {
+    "run_id": "000000000000000000000005",
+    "candidate_id": "000000000000000000000001",
+    "status": "requested",
+    "model": {
+      "name": "minilm_cosine_v1",
+      "checkpoint": "sentence-transformers/all-MiniLM-L6-v2",
+      "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+      "score_type": "cosine_similarity"
+    }
+  },
+  "matches_response": {
+    "run_id": "000000000000000000000005",
+    "status": "done",
+    "model": {
+      "name": "minilm_cosine_v1",
+      "checkpoint": "sentence-transformers/all-MiniLM-L6-v2",
+      "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+      "score_type": "cosine_similarity"
+    },
+    "items": [
+      {
+        "job": {
+          "id": "000000000000000000000004",
+          "title": "Python engineer",
+          "description": "Build Python services.",
+          "company": {
+            "id": "000000000000000000000006",
+            "name": "Contract fixture company"
+          },
+          "skills": [
+            {
+              "name": "Python",
+              "required": true
+            }
+          ],
+          "status": "open",
+          "location": null,
+          "work_mode": "remote",
+          "employment_type": "full_time",
+          "openings": 1,
+          "published_at": null,
+          "closed_at": null,
+          "created_at": "2026-12-01T00:00:00Z",
+          "updated_at": "2026-12-01T00:00:00Z"
+        },
+        "score": 0.4,
+        "rank": 1,
+        "evidence_status": "ready"
+      }
+    ],
+    "total": 1,
+    "limit": 20,
+    "offset": 0
+  },
+  "explanation_response": {
+    "run_id": "000000000000000000000005",
+    "candidate_id": "000000000000000000000001",
+    "job_id": "000000000000000000000004",
+    "model": {
+      "name": "minilm_cosine_v1",
+      "checkpoint": "sentence-transformers/all-MiniLM-L6-v2",
+      "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+      "score_type": "cosine_similarity"
+    },
+    "explanation_status": "ready",
+    "evidence_kind": "document_evidence",
+    "attribution_method": "not_computed",
+    "matched_skills": [
+      "Python"
+    ],
+    "not_evidenced_skills": [],
+    "evidence": [
+      {
+        "requirement": "Python",
+        "skill": "Python",
+        "status": "matched",
+        "source_kind": "resume",
+        "source_id": "000000000000000000000003",
+        "text_sha256": "f70a4298fd9c6fc77dc1b3ef89d226670516a0a8b657adf650e0ef18ff6163ea",
+        "quote": "Python",
+        "start": 6,
+        "end": 12
+      }
+    ],
+    "graph_paths": []
+  }
+}
