@@ -46,4 +46,36 @@ INDEXES = {
         ),
         IndexModel([("user_id", 1), ("sha256", 1)], name="user_sha"),
     ],
+    # Matching v1: candidate-scoped queue and coherent, idempotent result sets.
+    "score_runs": [
+        IndexModel(
+            [("candidate_user_id", 1), ("model", 1)],
+            unique=True,
+            partialFilterExpression={"status": {"$in": ["requested", "running"]}},
+            name="matching_active_candidate_model",
+        ),
+        IndexModel(
+            [("candidate_user_id", 1), ("status", 1), ("finished_at", -1)],
+            name="matching_latest_candidate",
+        ),
+        IndexModel([("status", 1), ("created_at", 1), ("_id", 1)], name="matching_queue"),
+    ],
+    "match_scores": [
+        IndexModel(
+            [("run_id", 1), ("candidate_user_id", 1), ("job_id", 1)],
+            unique=True,
+            name="matching_pair_unique",
+        ),
+        IndexModel(
+            [("run_id", 1), ("candidate_user_id", 1), ("rank_for_candidate", 1), ("job_id", 1)],
+            name="matching_candidate_rank",
+        ),
+    ],
+    "explanations": [
+        IndexModel(
+            [("run_id", 1), ("candidate_user_id", 1), ("job_id", 1)],
+            unique=True,
+            name="matching_explanation_unique",
+        ),
+    ],
 }
