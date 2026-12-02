@@ -11,6 +11,7 @@ from api.repositories import companies as companies_repo
 from api.repositories import jobs as jobs_repo
 from api.repositories.jobs import to_job_api
 from api.serializers.jobs import JobCreateIn, JobListOut, JobOut, JobPatchIn
+from api.views.screening import queue_job_requirements
 
 
 def _is_member_or_admin(user, job: dict) -> bool:
@@ -58,6 +59,7 @@ class JobsView(APIView):
         serializer = JobCreateIn(data=request.data)
         serializer.is_valid(raise_exception=True)
         doc = jobs_repo.create(company, request.user.user_id, serializer.validated_data)
+        queue_job_requirements(doc)
         return Response(to_job_api(doc), status=201)
 
 
@@ -99,6 +101,8 @@ class JobDetailView(APIView):
         updated = jobs_repo.update(job_id, serializer.validated_data)
         if updated is None:
             raise ApiError(409, "invalid_state", "Job is closed.", {"status": "closed"})
+        if "description" in serializer.validated_data or "skills" in serializer.validated_data:
+            queue_job_requirements(updated)
         if updated["status"] == "open":
             emit_event(
                 "job.updated", "job", updated["_id"], {"company_id": str(updated["company_id"])}

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import {
     BadgeCheck,
+    ClipboardList,
     BriefcaseBusiness,
     Building2,
     CalendarDays,
@@ -52,6 +53,8 @@ function navItems({ isCandidate, isEmployer, screening }) {
         items.push({ to: '/profile', label: 'Profile', icon: UserRound, match: (p) => p.startsWith('/profile') })
         items.push({ to: '/resumes', label: 'Resumes', icon: FileText, match: (p) => p.startsWith('/resumes') })
         if (screening) items.push({ to: '/skills', label: 'Skills', icon: BadgeCheck, match: (p) => p.startsWith('/skills') })
+        if (screening)
+            items.push({ to: '/applications', label: 'Applications', icon: ClipboardList, match: (p) => p.startsWith('/applications') })
     }
     if (isEmployer) items.push({ to: '/employer', label: 'Company', icon: Building2, match: (p) => p.startsWith('/employer') })
     return items

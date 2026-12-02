@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, MapPin, SearchX } from 'lucide-react'
+import { ArrowLeft, MapPin, SearchX, Send } from 'lucide-react'
 import { api } from '../api'
 import { employmentLabel, formatDate, workModeLabel } from '../format'
 import { Link } from '../router'
+import { useScreeningStatus } from '../screening'
+import { useSession } from '../session'
 import { EmptyState, ErrorState, Page, Pill, SkeletonGrid } from '../ui'
 import ui from '../ui.module.css'
 import styles from './Jobs.module.css'
@@ -12,6 +14,17 @@ export default function JobDetailPage({ id }) {
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState(null)
     const [notFound, setNotFound] = useState(false)
+    const { isCandidate } = useSession()
+    const screening = useScreeningStatus(isCandidate)
+    const [applied, setApplied] = useState(null) // null, 'applied' or an error message
+    const apply = async () => {
+        try {
+            await api(`/jobs/${encodeURIComponent(id)}/applications`, { method: 'POST' })
+            setApplied('applied')
+        } catch (err) {
+            setApplied(err.code === 'already_applied' ? 'applied' : err.message)
+        }
+    }
 
     const load = useCallback(async () => {
         setLoading(true)
@@ -69,6 +82,22 @@ export default function JobDetailPage({ id }) {
                         </Pill>
                         {job.status !== 'open' && <Pill tone="warning">{job.status}</Pill>}
                     </div>
+
+                    {screening.enabled && job.status === 'open' && (
+                        <div style={{ marginTop: '1.25rem', display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                            {applied === 'applied' ? (
+                                <>
+                                    <Pill tone="success">Applied</Pill>
+                                    <Link to="/applications">See how your resume covers this job</Link>
+                                </>
+                            ) : (
+                                <button type="button" className="btn contained" onClick={apply}>
+                                    <Send size={16} aria-hidden="true" /> Apply with my resume
+                                </button>
+                            )}
+                            {applied && applied !== 'applied' && <span className={ui.hint}>{applied}</span>}
+                        </div>
+                    )}
 
                     <h2 className={ui.sectionTitle} style={{ marginTop: '1.5rem' }}>
                         Skills

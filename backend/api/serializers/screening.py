@@ -37,6 +37,7 @@ class MeSkillsOut(serializers.Serializer):
         choices=["no_resume", "pending", "processing", "empty", "failed", "ready"]
     )
     resume = SkillsResumeOut(allow_null=True)
+    resolved = serializers.BooleanField()
     skills = ResumeSkillOut(many=True)
     unlinked = UnlinkedOut(many=True)
     declared = serializers.ListField(child=serializers.CharField())

@@ -15,6 +15,7 @@ from screening.assets import check_esco, esco_skills
 from screening.extract import Tagger
 from screening.handlers import HANDLERS, Models
 from screening.link import Linker
+from screening.mechanisms import TermResolver
 from screening.settings import database
 
 log = logging.getLogger("screening.worker")
@@ -83,8 +84,12 @@ class Worker:
 
 def load_models(device=None):
     check_esco()
-    labels = dict(zip(*esco_skills()[["uri", "preferred_label"]].T.to_numpy()))
-    return Models([Tagger("skill_tagger", device), Tagger("knowledge_tagger", device)], Linker(device=device), labels)
+    esco = esco_skills()
+    labels = dict(zip(esco.uri, esco.preferred_label))
+    linker = Linker(device=device)
+    models = Models([Tagger("skill_tagger", device), Tagger("knowledge_tagger", device)], linker, labels)
+    models.resolver = TermResolver(linker, esco, None, None)  # its exact-label shortcut; agents come later
+    return models
 
 
 def main():

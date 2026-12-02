@@ -4,6 +4,7 @@ import { api } from '../api'
 import { employmentLabel, formatDate, workModeLabel } from '../format'
 import { Link } from '../router'
 import { useSession } from '../session'
+import { useScreeningStatus } from '../screening'
 import { EmptyState, ErrorState, LoginRequired, Page, PageHeader, Pill, SkeletonGrid, Toast, cx } from '../ui'
 import ui from '../ui.module.css'
 import { CompanyForm, JobFormDialog } from './EmployerForms'
@@ -13,6 +14,7 @@ const STATUS_TONE = { draft: 'muted', open: 'success', closed: 'warning' }
 
 export default function EmployerPage() {
     const { isLoggedIn, isEmployer } = useSession()
+    const screening = useScreeningStatus(isEmployer)
     const [company, setCompany] = useState(null)
     const [jobs, setJobs] = useState([])
     const [loading, setLoading] = useState(true)
@@ -140,6 +142,11 @@ export default function EmployerPage() {
                                     </span>
                                 </div>
                                 <div className={styles.jobActions}>
+                                    {screening.enabled && (
+                                        <Link to={`/employer/jobs/${job.id}`} className="btn contained small">
+                                            Applicants
+                                        </Link>
+                                    )}
                                     {job.status !== 'closed' && (
                                         <button type="button" className="btn outlined small" onClick={() => setJobDialog({ job })}>
                                             Edit

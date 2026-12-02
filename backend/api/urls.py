@@ -20,6 +20,12 @@ urlpatterns = [
     # Screening (services/screening); 404 while SCREENING_ENABLED is off.
     path("v1/me/skills", screening_views.me_skills, name="me-skills"),
     path("v1/screening/status", screening_views.screening_status, name="screening-status"),
+    path("v1/me/applications", screening_views.my_applications, name="me-applications"),
+    path(
+        "v1/applications/<str:application_id>/explanation",
+        screening_views.application_explanation,
+        name="application-explanation",
+    ),
     # Companies (spec 02).
     path("v1/companies", company_views.companies, name="companies"),
     path("v1/companies/mine", company_views.company_mine, name="company-mine"),
@@ -30,6 +36,21 @@ urlpatterns = [
     path("v1/jobs/<str:job_id>", job_views.job_detail, name="job-detail"),
     path("v1/jobs/<str:job_id>/publish", job_views.job_publish, name="job-publish"),
     path("v1/jobs/<str:job_id>/close", job_views.job_close, name="job-close"),
+    path(
+        "v1/jobs/<str:job_id>/requirements/freeze",
+        screening_views.job_requirements_freeze,
+        name="job-requirements-freeze",
+    ),
+    path(
+        "v1/jobs/<str:job_id>/requirements",
+        screening_views.job_requirements,
+        name="job-requirements",
+    ),
+    path(
+        "v1/jobs/<str:job_id>/applications",
+        screening_views.job_applications,
+        name="job-applications",
+    ),
     # Profiles (spec 03). Specific routes before the {userId} catch.
     path("v1/profiles/me/shared", profile_views.profile_shared, name="profile-shared"),
     path("v1/profiles/me", profile_views.profile_me, name="profile-me"),

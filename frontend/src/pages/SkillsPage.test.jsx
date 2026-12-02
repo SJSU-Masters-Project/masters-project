@@ -45,6 +45,7 @@ async function mount(element) {
 
 const READY = {
     state: 'ready',
+    resolved: true,
     resume: { id: 'r1', filename: 'cv.pdf', text_status: 'done', text_failure: null, language_flag: null },
     skills: [
         {
@@ -56,7 +57,7 @@ const READY = {
             score: 0.81,
         },
     ],
-    unlinked: [{ span: 'AutoCAD', sentence: 'Used AutoCAD.', outcome: null }],
+    unlinked: [{ span: 'AutoCAD', sentence: 'Used AutoCAD.', outcome: 'unresolvable' }],
     declared: [],
 }
 

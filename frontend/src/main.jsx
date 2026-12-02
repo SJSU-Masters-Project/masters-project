@@ -4,6 +4,7 @@ import { ClerkProvider } from '@clerk/react'
 import { LoginPage, SignUpPage } from './LoginPage'
 import Shell, { useTheme } from './Shell'
 import { SessionProvider, useSession } from './session'
+import { DemoLoginPage, DemoSessionProvider } from './demoSession'
 import { Link, matchPath, navigate, useLocation } from './router'
 import { EmptyState, Page } from './ui'
 import EmployerPage from './pages/EmployerPage'
@@ -13,6 +14,8 @@ import CareerMatchPage from './pages/CareerMatchPage'
 import ProfilePage from './pages/ProfilePage'
 import ResumesPage from './pages/ResumesPage'
 import SkillsPage from './pages/SkillsPage'
+import ApplicationsPage from './pages/ApplicationsPage'
+import JobScreeningPage from './pages/JobScreeningPage'
 import './theme.css'
 
 function NotFound() {
@@ -33,6 +36,7 @@ function NotFound() {
 
 function Routes({ path }) {
     const job = matchPath('/jobs/:id', path)
+    const screen = matchPath('/employer/jobs/:id', path)
     if (path === '/' || path === '/jobs') return <JobsPage />
     if (job) return <JobDetailPage key={job.id} id={job.id} />
     if (path === '/career-match') return <CareerMatchPage />
@@ -40,12 +44,14 @@ function Routes({ path }) {
     if (path === '/resumes') return <ResumesPage />
     if (path === '/skills') return <SkillsPage notFound={<NotFound />} />
     if (path === '/employer') return <EmployerPage />
+    if (screen) return <JobScreeningPage key={screen.id} id={screen.id} />
+    if (path === '/applications') return <ApplicationsPage />
     return <NotFound />
 }
 
 function Root() {
     const { path } = useLocation()
-    const { isLoggedIn } = useSession()
+    const { isLoggedIn, signIn } = useSession()
     const [theme, toggleTheme] = useTheme()
 
     if (path === '/login' || path === '/sign-up') {
@@ -53,6 +59,7 @@ function Root() {
             queueMicrotask(() => navigate('/', { replace: true }))
             return null
         }
+        if (DEMO_AUTH) return <DemoLoginPage onSignIn={signIn} />
         return path === '/login' ? <LoginPage /> : <SignUpPage />
     }
     return (
@@ -62,13 +69,21 @@ function Root() {
     )
 }
 
+// Local demo runs sign in through the API's development login instead of Clerk (never in production builds).
+const DEMO_AUTH = import.meta.env.VITE_DEMO_AUTH === 'true'
 const clerkKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
-if (!clerkKey) throw new Error('Set VITE_CLERK_PUBLISHABLE_KEY in frontend/.env.local (see README).')
+if (!clerkKey && !DEMO_AUTH) throw new Error('Set VITE_CLERK_PUBLISHABLE_KEY in frontend/.env.local (see README).')
 
 createRoot(document.getElementById('root')).render(
-    <ClerkProvider publishableKey={clerkKey} signInUrl="/login" signUpUrl="/sign-up" afterSignOutUrl="/">
-        <SessionProvider>
+    DEMO_AUTH ? (
+        <DemoSessionProvider>
             <Root />
-        </SessionProvider>
-    </ClerkProvider>
+        </DemoSessionProvider>
+    ) : (
+        <ClerkProvider publishableKey={clerkKey} signInUrl="/login" signUpUrl="/sign-up" afterSignOutUrl="/">
+            <SessionProvider>
+                <Root />
+            </SessionProvider>
+        </ClerkProvider>
+    )
 )
