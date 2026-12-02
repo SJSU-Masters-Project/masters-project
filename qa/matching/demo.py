@@ -61,7 +61,7 @@ def main():
         )
         rev1 = stack.db.match_scores.find_one({"run_id": q.oid(run1)})["candidate_revision"]
 
-        # Controlled deletion on the imported local copy; add no invented qualifications.
+        # user edit on the imported local copy: select a reordered copy of the CV (same words)
         cur = stack.db.resumes.find_one({"_id": q.oid(cand["resume_id"])})["text"]
         up = stack.client.post(
             "/v1/resumes",
@@ -69,7 +69,7 @@ def main():
             files={
                 "file": (
                     "edited.docx",
-                    q.make_docx(cur[len(cur) // 3:]),
+                    q.make_docx(cur[len(cur) // 2 :] + " " + cur[: len(cur) // 2]),
                     "application/octet-stream",
                 )
             },

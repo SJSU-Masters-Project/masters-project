@@ -11,6 +11,18 @@ from conftest import independent_scores
 
 STATE: dict = {}
 
+# SYNTHETIC fault-injection edits: user-controlled profile headlines used only to change a
+# scoring input of an imported local copy (a software-refresh test, never a benchmark label).
+SYNTHETIC_EDIT_1 = "SYNTHETIC edit 1"
+SYNTHETIC_EDIT_2 = "SYNTHETIC edit 2 (after request, before claim)"
+
+
+def _rotate(text: str) -> str:
+    """Reorder original text (second half first). No words are invented: the edit is a pure
+    reordering of the Djinni document, which moves content into MiniLM's 256-token window."""
+    cut = text.index(" ", len(text) // 2)
+    return text[cut + 1 :] + " " + text[:cut]
+
 
 def _scores(stack, run_id):
     return {str(r["job_id"]): r for r in stack.db.match_scores.find({"run_id": q.oid(run_id)})}
@@ -37,7 +49,7 @@ def test_01_baseline_run_for_C(stack, C):
 
 
 def test_02_profile_edit_makes_old_run_stale_and_hides_old_results(stack, C):
-    _put_profile(stack, C, headline="Senior engineer focused on distributed systems QA marker")
+    _put_profile(stack, C, headline=SYNTHETIC_EDIT_1)
     r = stack.client.get(f"/v1/me/matching-runs/{STATE['run1']}", user=C["user"])
     assert r.body["status"] == "stale", r.raw
     m = stack.client.get(f"/v1/me/matches?run_id={STATE['run1']}", user=C["user"])
@@ -71,9 +83,9 @@ def test_03_rerun_has_new_revision_and_genuinely_recomputed_scores(stack, cfg, C
 
 
 def test_03b_swapping_to_an_edited_resume_changes_revision_and_moves_scores(stack, cfg, C):
-    """A user uploads an edited CV (new first sentence) and selects it as the primary resume."""
+    """A user uploads a reordered copy of their CV (same words) and selects it as primary."""
     cur = stack.db.resumes.find_one({"_id": q.oid(C["resume_id"])})
-    edited = "Senior Rust and Haskell compiler engineer. " + cur["text"]
+    edited = _rotate(cur["text"])
     up = stack.client.post(
         "/v1/resumes",
         user=C["user"],
@@ -99,7 +111,7 @@ def test_03b_swapping_to_an_edited_resume_changes_revision_and_moves_scores(stac
 def test_04_job_description_edit_changes_job_revision_and_recomputes(stack, cfg, world, C):
     jid = world.jobs[1]["portal_id"]
     old = stack.db.jobs.find_one({"_id": q.oid(jid)})["description"]
-    new = "Embedded firmware engineer for medical devices. " + old
+    new = _rotate(old)
     r = stack.client.patch(f"/v1/jobs/{jid}", user=world.employer, body={"description": new})
     assert r.status == 200, r.raw
     run = stack.client.get(f"/v1/me/matching-runs/{STATE['run2']}", user=C["user"])
@@ -164,7 +176,7 @@ def test_07_input_changed_during_wait_fails_the_run_cleanly(stack, C):
     req = q.request_run(stack, C["user"])
     assert req.status == 202, req.raw
     rid = req.body["run_id"]
-    _put_profile(stack, C, headline="Edited after the request, before the worker claimed it")
+    _put_profile(stack, C, headline=SYNTHETIC_EDIT_2)
     cp = stack.run_worker("--drain")
     run = stack.client.get(f"/v1/me/matching-runs/{rid}", user=C["user"]).body
     assert run["status"] == "failed", (run, cp.stderr[-800:])

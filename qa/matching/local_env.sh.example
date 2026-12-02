@@ -1,0 +1,8 @@
+# Copy to local_env.sh (untracked) and adjust; then: source qa/matching/local_env.sh
+export QA_REPO=/path/to/integration/checkout
+export QA_BACKEND_PY=/path/to/django-venv/bin/python
+export QA_WORKER_PY=/path/to/ml-venv/bin/python
+export QA_WORKER_EXTRA_PYTHONPATH=/path/to/dir-with-pymongo-for-ml-python   # optional
+export QA_DJINNI_DOCS=/path/to/Masters-Labeling/pairs/docs
+export QA_DEV_JOB_IDS=/path/to/development_job_ids.json
+export QA_MONGO_URI=mongodb://127.0.0.1:27017

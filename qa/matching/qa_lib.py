@@ -10,12 +10,11 @@ driven through its real interfaces only:
 
 Everything is configured by environment so it never depends on one person's home directory:
 
-QA_REPO            checkout under test (default: sibling ``sprint-matching-integration``)
-QA_BACKEND_PY      interpreter with Django/pymongo/python-docx (default: the repo's ``.venv``)
-QA_WORKER_PY       interpreter with torch + sentence-transformers (default: research venv)
-QA_WORKER_EXTRA_PYTHONPATH  extra site dir that provides pymongo to the worker interpreter
-QA_MONGO_URI       default ``mongodb://127.0.0.1:27017``
-QA_DJINNI_DOCS     directory with jobs.jsonl / cvs.jsonl (registered Djinni documents)
+Required: QA_REPO (checkout under test), QA_BACKEND_PY (Django/pymongo/python-docx),
+QA_WORKER_PY (torch + sentence-transformers), QA_DJINNI_DOCS (jobs.jsonl / cvs.jsonl),
+QA_DEV_JOB_IDS (JSON list of development job ids; only these jobs are ever used).
+Optional: QA_WORKER_EXTRA_PYTHONPATH (site dir providing pymongo to the worker interpreter),
+QA_MONGO_URI (default ``mongodb://127.0.0.1:27017``).
 QA_KEEP_DB=1       keep the per-session test database for post-mortem inspection
 """
 
@@ -38,53 +37,32 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PROJECT_DIR = HERE.parents[2]  # .../Project  (QA worktree lives beneath it)
 
 DEFAULT_MODEL = "minilm_cosine_v1"
 MINILM_REVISION = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
 
 
-def _env(name: str, default: str) -> str:
-    return os.environ.get(name) or default
+def _req(name: str) -> str:
+    """Required environment variable (no machine-specific defaults are tracked)."""
+    value = os.environ.get(name)
+    if not value:
+        raise RuntimeError(f"{name} is not set; see qa/matching/README.md and local_env.sh.example")
+    return value
 
 
-# --------------------------------------------------------------------------- configuration
 @dataclass
 class Config:
-    repo: Path = field(
-        default_factory=lambda: Path(
-            _env("QA_REPO", str(PROJECT_DIR / "sprint-matching-integration"))
-        )
-    )
-    backend_py: str = field(
-        default_factory=lambda: _env(
-            "QA_BACKEND_PY", str(PROJECT_DIR / "masters-project" / ".venv" / "bin" / "python")
-        )
-    )
-    worker_py: str = field(
-        default_factory=lambda: _env(
-            "QA_WORKER_PY",
-            str(PROJECT_DIR / "explainability-fairness-audit" / ".venv" / "bin" / "python"),
-        )
-    )
+    repo: Path = field(default_factory=lambda: Path(_req("QA_REPO")))
+    backend_py: str = field(default_factory=lambda: _req("QA_BACKEND_PY"))
+    worker_py: str = field(default_factory=lambda: _req("QA_WORKER_PY"))
     worker_extra_path: str = field(
-        default_factory=lambda: _env(
-            "QA_WORKER_EXTRA_PYTHONPATH", str(PROJECT_DIR / "sprint-runtime" / "worker-deps")
-        )
-    )
-    dev_job_ids_file: Path = field(
-        default_factory=lambda: Path(
-            _env("QA_DEV_JOB_IDS", str(PROJECT_DIR / "sprint-runtime" / "development_job_ids.json"))
-        )
+        default_factory=lambda: os.environ.get("QA_WORKER_EXTRA_PYTHONPATH", "")
     )
     mongo_uri: str = field(
-        default_factory=lambda: _env("QA_MONGO_URI", "mongodb://127.0.0.1:27017")
+        default_factory=lambda: os.environ.get("QA_MONGO_URI", "mongodb://127.0.0.1:27017")
     )
-    djinni_docs: Path = field(
-        default_factory=lambda: Path(
-            _env("QA_DJINNI_DOCS", str(PROJECT_DIR / "Masters-Labeling" / "pairs" / "docs"))
-        )
-    )
+    djinni_docs: Path = field(default_factory=lambda: Path(_req("QA_DJINNI_DOCS")))
+    dev_job_ids_file: Path = field(default_factory=lambda: Path(_req("QA_DEV_JOB_IDS")))
 
     @property
     def backend_dir(self) -> Path:
