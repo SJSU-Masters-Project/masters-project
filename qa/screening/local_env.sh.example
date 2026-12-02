@@ -1,0 +1,15 @@
+# Copy to local_env.sh (untracked) and adjust; then: source qa/screening/local_env.sh
+export QA_REPO=/path/to/integration/checkout            # contains API + services/screening_worker
+export QA_BACKEND_PY=/path/to/django-venv/bin/python
+export QA_WORKER_PY=/path/to/ml-python3.12/bin/python
+# colon-separated extra site dirs for the worker interpreter (pymongo, pyarrow if needed)
+export QA_WORKER_EXTRA_PYTHONPATH=/path/to/worker-deps
+export QA_DJINNI_DOCS=/path/to/Masters-Labeling/pairs/docs
+export QA_DEV_JOB_IDS=/path/to/development_job_ids.json
+export QA_MONGO_URI=mongodb://127.0.0.1:27017
+# optional
+export SCREENING_RUN_BUNDLE=/path/to/run-bundle         # frozen/live separation test
+export QA_FROZEN_EXTRA_PYTHONPATH=/path/to/dir-with-pyarrow
+# engine runtime (worker-only; values are never printed or stored by the harness)
+# export SCREENING_LLM_BASE_URL=... SCREENING_LLM_MODEL=... SCREENING_LLM_API_KEY=...
+# export SCREENING_KNOWLEDGE_DB=... SCREENING_ESCO_DIR=... SCREENING_TAGGER_DIR=...
