@@ -1,0 +1,43 @@
+name: matching-worker-unit-ci
+
+on:
+  pull_request:
+    paths:
+      - "services/matching_worker/**"
+      - "backend/api/matching_contract.py"
+      - ".github/workflows/matching-worker-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "services/matching_worker/**"
+      - "backend/api/matching_contract.py"
+      - ".github/workflows/matching-worker-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  source-contract-and-lifecycle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install lightweight unit-test dependencies
+        run: python -m pip install pytest pymongo numpy ruff
+      - name: Worker lint
+        run: ruff check services/matching_worker --config backend/ruff.toml
+      - name: Shared contract tests
+        env:
+          PYTHONPATH: backend
+        run: python -m unittest discover -s backend/tests -p test_matching_contract.py
+      - name: Worker unit tests without model or dataset downloads
+        env:
+          PYTHONPATH: .
+        run: >-
+          python -m pytest -q
+          services/matching_worker/tests/test_evidence.py
+          services/matching_worker/tests/test_runner.py
+      # Actual frozen-model/Djinni and Mongo integration checks require configured
+      # assets/runtime and are recorded separately; these unit checks do not claim them.

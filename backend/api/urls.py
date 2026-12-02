@@ -5,6 +5,7 @@ from api import views
 from api.views import companies as company_views
 from api.views import health as health_views
 from api.views import jobs as job_views
+from api.views import matching as matching_views
 from api.views import me as me_views
 from api.views import profiles as profile_views
 from api.views import resumes as resume_views
@@ -36,6 +37,19 @@ urlpatterns = [
         "v1/resumes/<str:resume_id>/download", resume_views.resume_download, name="resume-download"
     ),
     path("v1/resumes/<str:resume_id>", resume_views.resume_detail, name="resume-detail"),
+    # Matching v1 (model work runs in the isolated worker, never in these views).
+    path("v1/me/matching-runs", matching_views.matching_runs, name="matching-runs"),
+    path(
+        "v1/me/matching-runs/<str:run_id>",
+        matching_views.matching_run_detail,
+        name="matching-run-detail",
+    ),
+    path("v1/me/matches", matching_views.me_matches, name="me-matches"),
+    path(
+        "v1/matches/explanation",
+        matching_views.match_explanation,
+        name="match-explanation",
+    ),
     # OpenAPI schema and docs.
     path("v1/schema/", SpectacularAPIView.as_view(), name="schema"),
     path(
