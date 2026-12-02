@@ -123,7 +123,11 @@ class CountingProxy:
             "ok": sum(r["status"] == 200 for r in rs),
             "errors": sum(r["status"] != 200 for r in rs),
             "models": sorted({r["model"] for r in rs if r["model"]}),
-            "prompt_tokens": sum(u.get("prompt_tokens", 0) for u in usage),
-            "completion_tokens": sum(u.get("completion_tokens", 0) for u in usage),
+            "prompt_tokens": sum(
+                u.get("prompt_tokens", u.get("input_tokens", 0)) for u in usage
+            ),
+            "completion_tokens": sum(
+                u.get("completion_tokens", u.get("output_tokens", 0)) for u in usage
+            ),
             "distinct_request_bodies": len({r["request_sha256"] for r in rs}),
         }

@@ -57,9 +57,16 @@ class OpenAICompatibleClient:
         budget = self.max_calls if max_calls is None else max_calls
         return RunScopedLLMClient(self, max_calls=budget)
 
+    def _is_anthropic(self) -> bool:
+        return "anthropic.com" in self.base_url.lower() or self.model.lower().startswith("claude-")
+
     def _headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json"}
-        if self._api_key:
+        if self._is_anthropic():
+            headers["anthropic-version"] = "2023-06-01"
+            if self._api_key:
+                headers["x-api-key"] = self._api_key
+        elif self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
         return headers
 
@@ -83,35 +90,75 @@ class OpenAICompatibleClient:
         name: str = "reply",
         max_tokens: int = 200,
     ) -> tuple[dict, str]:
-        """Execute one JSON-schema chat completion. Returns (parsed_dict, call_id)."""
+        """Execute one JSON-schema completion (OpenAI or Anthropic). Returns (dict, call_id)."""
         call_id = f"call-{prompt_hash(self.model, system, user)}-{uuid4().hex[:8]}"
-        body = {
-            "model": self.model,
-            "temperature": 0,
-            "max_tokens": max_tokens,
-            **({"seed": self.seed} if self.seed is not None else {}),
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            "response_format": {
-                "type": "json_schema",
-                "json_schema": {"name": name, "schema": schema},
-            },
-            **self.extra,
-        }
+        is_anthropic = self._is_anthropic()
+        if is_anthropic:
+            body = {
+                "model": self.model,
+                "temperature": 0,
+                "max_tokens": max_tokens,
+                "system": system,
+                "messages": [{"role": "user", "content": user}],
+                "tools": [
+                    {
+                        "name": name,
+                        "description": "Return the structured screening result.",
+                        "input_schema": schema,
+                    }
+                ],
+                "tool_choice": {"type": "tool", "name": name},
+                **self.extra,
+            }
+        else:
+            body = {
+                "model": self.model,
+                "temperature": 0,
+                "max_tokens": max_tokens,
+                **({"seed": self.seed} if self.seed is not None else {}),
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+                "response_format": {
+                    "type": "json_schema",
+                    "json_schema": {"name": name, "schema": schema},
+                },
+                **self.extra,
+            }
         start = time.monotonic()
         try:
-            out = self._post(body)
-            content = out["choices"][0]["message"]["content"]
-            reply = json.loads(content)
+            if is_anthropic:
+                out = self._post(body, path="messages")
+                blocks = out.get("content") or []
+                tool_block = next(
+                    (
+                        b
+                        for b in blocks
+                        if isinstance(b, dict)
+                        and b.get("type") == "tool_use"
+                        and b.get("name") == name
+                    ),
+                    None,
+                )
+                if tool_block is None:
+                    raise ValueError("Anthropic response missing expected tool_use block")
+                reply = tool_block.get("input")
+            else:
+                out = self._post(body)
+                content = out["choices"][0]["message"]["content"]
+                reply = json.loads(content)
             if not isinstance(reply, dict):
                 raise ValueError("LLM JSON reply must be an object")
             validate(instance=reply, schema=schema)
             usage = out.get("usage") or {}
             self.calls += 1
-            self.prompt_tokens += int(usage.get("prompt_tokens") or 0)
-            self.completion_tokens += int(usage.get("completion_tokens") or 0)
+            self.prompt_tokens += int(
+                usage.get("prompt_tokens") or usage.get("input_tokens") or 0
+            )
+            self.completion_tokens += int(
+                usage.get("completion_tokens") or usage.get("output_tokens") or 0
+            )
             self.total_seconds += time.monotonic() - start
             return reply, call_id
         except Exception as exc:
