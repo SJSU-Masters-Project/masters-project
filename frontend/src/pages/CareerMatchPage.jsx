@@ -756,6 +756,7 @@ function CareerMatchContent({ session, experimentalGnnEnabled }) {
             {body}
             <Dialog
                 open={Boolean(fit)}
+                scrollBody
                 title={fit ? `${fit.title} — ${fit.company?.name || ''}` : ''}
                 onClose={closeFit}
                 actions={
@@ -771,6 +772,8 @@ function CareerMatchContent({ session, experimentalGnnEnabled }) {
                     </>
                 }
             >
+                {fit && user?.id && <ScreeningPanel jobId={fit.id} candidateId={user.id} />}
+                <h3>Matching evidence</h3>
                 {explanationError ? (
                     <p role="alert">{explanationError}</p>
                 ) : explanation ? (
@@ -778,7 +781,6 @@ function CareerMatchContent({ session, experimentalGnnEnabled }) {
                 ) : (
                     <p role="status">Loading explanation…</p>
                 )}
-                {fit && user?.id && <ScreeningPanel jobId={fit.id} candidateId={user.id} />}
             </Dialog>
             <Toast toast={toast} onClose={closeToast} />
         </Page>

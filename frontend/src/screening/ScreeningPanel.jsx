@@ -13,6 +13,19 @@ const configs = [
 const origins = { B: 'Direct', U: 'Resolved', T_base: 'Inferred (base context)', T_both: 'Inferred (combined context)' }
 const display = (value) => (typeof value === 'string' && value ? value.replaceAll('_', ' ') : 'unavailable')
 const number = (value) => (typeof value === 'number' && Number.isFinite(value) ? value.toFixed(4) : '—')
+const stageNames = { B: 'Direct skill matching', U: 'Term resolution', T_base: 'Transfer inference', T_both: 'Combined inference' }
+const activeStatuses = ['requested', 'running']
+const resultStatuses = ['done', 'partial']
+const visibleRun = (value) => (resultStatuses.includes(value.status) ? value : { ...value, result: null })
+
+function belongsToPair(value, jobId, candidateId) {
+    return (
+        value?.run_id &&
+        value.job_id === jobId &&
+        value.candidate_id === candidateId &&
+        (!value.result || value.result.execution_mode === value.execution_mode)
+    )
+}
 
 function SourceQuote({ source }) {
     if (!source || typeof source.quote !== 'string' || !source.quote) return null
@@ -151,11 +164,33 @@ function ScreeningForPair({ jobId, candidateId }) {
     const [capabilityAttempt, setCapabilityAttempt] = useState(0)
     const [runId, setRunId] = useState(null)
     const [run, setRun] = useState(null)
+    const [restoring, setRestoring] = useState(true)
     const [error, setError] = useState(null)
     const [submitting, setSubmitting] = useState(false)
     const [pollAttempt, setPollAttempt] = useState(0)
     const generation = useRef(0)
     const submittingRef = useRef(false)
+
+    useEffect(() => {
+        let active = true
+        const current = generation.current
+        const restore = async () => {
+            try {
+                const latest = await api('/me/screening-runs', { params: { job_id: jobId } })
+                if (!active || generation.current !== current || !belongsToPair(latest, jobId, candidateId)) return
+                setRun(visibleRun(latest))
+                setRunId(latest.run_id)
+            } catch {
+                // The run button remains available if the history read fails.
+            } finally {
+                if (active && generation.current === current) setRestoring(false)
+            }
+        }
+        restore()
+        return () => {
+            active = false
+        }
+    }, [jobId, candidateId])
 
     useEffect(() => {
         let active = true
@@ -189,22 +224,18 @@ function ScreeningForPair({ jobId, candidateId }) {
             try {
                 const value = await api(`/me/screening-runs/${encodeURIComponent(runId)}`)
                 if (!active || generation.current !== pollGeneration) return
-                if (
-                    value.run_id !== runId ||
-                    value.job_id !== jobId ||
-                    value.candidate_id !== candidateId ||
-                    (value.result && value.result.execution_mode !== value.execution_mode)
-                ) {
+                if (value?.run_id !== runId || !belongsToPair(value, jobId, candidateId)) {
                     setRun(null)
                     setError('The screening response does not match this candidate and job.')
                     return
                 }
                 // Non-terminal and stale responses never expose retained result content.
-                setRun(['done', 'partial'].includes(value.status) ? value : { ...value, result: null })
+                setRun(visibleRun(value))
                 setError(null)
                 if (['requested', 'running', 'done', 'partial'].includes(value.status)) timer = setTimeout(poll, POLL_MS)
             } catch (err) {
                 if (!active || generation.current !== pollGeneration) return
+                if (err.status === 404) setRunId(null)
                 setRun(null)
                 setError(err.message || 'Could not load the screening run.')
             }
@@ -254,8 +285,18 @@ function ScreeningForPair({ jobId, candidateId }) {
             }
         }
     }
-    const inProgress = submitting || ['requested', 'running'].includes(run?.status)
+    const inProgress = submitting || activeStatuses.includes(run?.status)
+    const workerUnavailable = capability?.worker_status === 'unavailable'
+    const retryStatus = Boolean(error && runId)
     const progress = run?.progress
+    let actionLabel = runId ? 'Run screening again' : 'Run screening'
+    if (submitting) actionLabel = 'Requesting…'
+    else if (restoring) actionLabel = 'Checking previous run…'
+    else if (run?.status === 'requested') actionLabel = 'Screening queued…'
+    else if (run?.status === 'running') actionLabel = 'Screening in progress…'
+    else if (retryStatus) actionLabel = 'Retry status'
+    else if (workerUnavailable) actionLabel = 'Screening unavailable'
+    else if (error || run?.status === 'failed' || run?.status === 'stale') actionLabel = 'Retry screening'
     return (
         <section className={styles.panel} aria-label="Selected-job screening">
             <h3>Screen this job</h3>
@@ -283,48 +324,44 @@ function ScreeningForPair({ jobId, candidateId }) {
                         ))}
                     </ul>
                 )}
-            </div>
-            <button type="button" className="btn outlined" onClick={request} disabled={inProgress}>
-                {submitting
-                    ? 'Requesting…'
-                    : error || ['failed', 'stale'].includes(run?.status)
-                      ? 'Retry screening'
-                      : runId
-                        ? 'Run screening again'
-                        : 'Run screening'}
-            </button>
-            {error && (
-                <p role="alert">
-                    {error}{' '}
-                    {runId && (
-                        <button
-                            type="button"
-                            className={styles.link}
-                            onClick={() => {
-                                setError(null)
-                                setPollAttempt((n) => n + 1)
-                            }}
-                        >
-                            Retry status
+                {workerUnavailable && (
+                    <p role="status">
+                        A worker is needed to start a new screening run.{' '}
+                        <button type="button" className={styles.link} onClick={() => setCapabilityAttempt((n) => n + 1)}>
+                            Check again
                         </button>
-                    )}
-                </p>
-            )}
+                    </p>
+                )}
+            </div>
+            <button
+                type="button"
+                className="btn outlined"
+                onClick={() => {
+                    if (retryStatus) {
+                        setError(null)
+                        setPollAttempt((n) => n + 1)
+                    } else request()
+                }}
+                disabled={restoring || inProgress || (workerUnavailable && !retryStatus)}
+            >
+                {actionLabel}
+            </button>
+            {error && <p role="alert">{error}</p>}
             {run && (
                 <div aria-live="polite">
                     <p>
                         <strong>Run status:</strong> {run.status === 'partial' ? 'Partial' : display(run.status)}
                         {run.execution_mode ? ` · ${display(run.execution_mode)}` : ''}
                     </p>
-                    {['requested', 'running'].includes(run.status) && (
+                    {activeStatuses.includes(run.status) && (
                         <p role="status">
-                            Screening is {display(run.status)}
-                            {typeof progress?.stage === 'string' ? ` · Stage: ${progress.stage}` : ''}
-                            {typeof progress?.status === 'string' ? ` · ${progress.status}` : ''}
+                            {run.status === 'requested' ? 'Waiting for the screening worker' : 'Screening is running'}
+                            {typeof progress?.stage === 'string' ? ` · ${stageNames[progress.stage] || display(progress.stage)}` : ''}
+                            {typeof progress?.detail === 'string' ? ` · ${progress.detail}` : ''}
                             {Number.isFinite(progress?.completed) && Number.isFinite(progress?.total)
                                 ? ` · ${progress.completed} of ${progress.total}`
                                 : ''}
-                            .
+                            . You can close this panel and return to this run.
                         </p>
                     )}
                     {run.status === 'failed' && <p role="alert">{run.error?.message || 'Screening failed. Try again.'}</p>}

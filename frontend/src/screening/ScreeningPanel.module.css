@@ -1,7 +1,7 @@
 .panel {
-    margin-top: 1.5rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--color-border);
+    margin-bottom: 1rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--color-border);
 }
 .panel h3 {
     margin: 0 0 0.5rem;

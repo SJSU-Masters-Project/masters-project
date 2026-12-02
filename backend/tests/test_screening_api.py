@@ -504,6 +504,34 @@ def test_create_screening_run_lifecycle_and_atomic_duplicate_protection(api, db,
 # --- GET /api/v1/me/screening-runs/{run_id} ---
 
 
+def test_latest_screening_restores_only_the_callers_run_for_the_selected_job(api, db):
+    cand = _ensure_user(api, CANDIDATE_A, "candidate")
+    profile, resume = _seed_profile_and_resume(db, cand)
+    job = _seed_job(db)
+    source = build_candidate_source(profile, resume)
+    vacancy = build_job_source(job)
+    run = _seed_screening_run(
+        db,
+        cand_id=cand,
+        job_id=job["_id"],
+        cand_rev=source["revision"],
+        job_rev=vacancy["revision"],
+        result=_build_live_result(source, vacancy, partial=False),
+    )
+    url = f"/api/v1/me/screening-runs?job_id={job['_id']}"
+    restored = api.get(url)
+    assert restored.status_code == 200
+    assert restored.json()["run_id"] == str(run["_id"])
+    assert restored.json()["result"]["configurations"]["BTU"]["score"] == 1.0
+    assert api.get(f"/api/v1/me/screening-runs?job_id={ObjectId()}").status_code == 204
+    as_user(api, CANDIDATE_B, "candidate")
+    assert api.get(url).status_code == 204
+    as_user(api, CANDIDATE_A, "candidate")
+    db.resumes.update_one({"_id": resume["_id"]}, {"$set": {"text": "An edited resume."}})
+    assert api.get(url).json()["status"] == "stale"
+    assert api.get(url).json()["result"] is None
+
+
 def test_public_quotes_strip_unknown_fields_and_embedded_private_metadata(api, db):
     cand = _ensure_user(api, CANDIDATE_A, "candidate")
     profile, resume = _seed_profile_and_resume(db, cand)

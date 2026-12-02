@@ -107,20 +107,24 @@ export function FormError({ message, lines }) {
     )
 }
 
-export function Dialog({ open, title, onClose, children, actions, maxWidth }) {
+export function Dialog({ open, title, onClose, children, actions, maxWidth, scrollBody = false }) {
     const ref = useRef(null)
     useEffect(() => {
         if (!open) return undefined
         const onKey = (e) => e.key === 'Escape' && onClose()
+        const trigger = document.activeElement
         document.addEventListener('keydown', onKey)
         ref.current?.focus()
-        return () => document.removeEventListener('keydown', onKey)
+        return () => {
+            document.removeEventListener('keydown', onKey)
+            if (trigger?.isConnected) trigger.focus()
+        }
     }, [open, onClose])
     if (!open) return null
     return (
         <div className={styles.backdrop} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
             <div
-                className={styles.dialog}
+                className={scrollBody ? `${styles.dialog} ${styles.dialogScrollBody}` : styles.dialog}
                 role="dialog"
                 aria-modal="true"
                 aria-label={title}

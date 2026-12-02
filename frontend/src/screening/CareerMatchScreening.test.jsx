@@ -17,7 +17,7 @@ it('opens screening for the selected View fit job without changing match ranking
     vi.useFakeTimers()
     globalThis.IS_REACT_ACT_ENVIRONMENT = true
     mock.api.mockReset()
-    mock.api.mockImplementation((path) => {
+    mock.api.mockImplementation((path, options) => {
         if (path === '/profiles/me') return Promise.resolve({ sections: [] })
         if (path === '/me/matches')
             return Promise.resolve({
@@ -32,7 +32,8 @@ it('opens screening for the selected View fit job without changing match ranking
             })
         if (path === '/me/matching-runs/matching-run') return Promise.resolve({ status: 'done' })
         if (path === '/matches/explanation') return Promise.reject({ message: 'No matching explanation' })
-        if (path === '/me/screening-capabilities') return Promise.resolve({ worker_status: 'unavailable', stages: {} })
+        if (path === '/me/screening-capabilities') return Promise.resolve({ worker_status: 'partial', stages: {} })
+        if (path === '/me/screening-runs' && options?.method !== 'POST') return Promise.resolve(null)
         if (path === '/me/screening-runs')
             return Promise.resolve({
                 run_id: 'screening-run',
@@ -60,7 +61,7 @@ it('opens screening for the selected View fit job without changing match ranking
     const fitButtons = [...container.querySelectorAll('button')].filter((b) => b.textContent.includes('View fit'))
     await act(async () => fitButtons[1].click())
     expect(container.textContent).toContain('No matching explanation')
-    expect(container.textContent).toContain('Service availability: unavailable')
+    expect(container.textContent).toContain('Service availability: partial')
     const screen = [...container.querySelectorAll('button')].find((b) => b.textContent.includes('Run screening'))
     await act(async () => screen.click())
     expect(mock.api).toHaveBeenCalledWith('/me/screening-runs', { method: 'POST', body: { job_id: 'job-2' } })

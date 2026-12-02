@@ -1,22 +1,15 @@
-import React from 'react'
-import { createRoot } from 'react-dom/client'
-import '/@qa-src/theme.css'
-import '/@qa-src/shell.css'
-import Shell, { useTheme } from '/@qa-src/Shell.jsx'
-import CareerMatchPage from '/@qa-src/pages/CareerMatchPage.jsx'
-import { SessionProvider } from '/@qa-src/session.jsx'
+import React from "react";
+import { createRoot } from "react-dom/client";
+import "/@qa-src/theme.css";
+import "/@qa-src/shell.css";
+import Portal from "/@qa-src/Portal.jsx";
+import { SessionProvider } from "/@qa-src/session.jsx";
 
-function App() {
-    const [theme, toggleTheme] = useTheme()
-    return (
-        <Shell path="/career-match" theme={theme} toggleTheme={toggleTheme}>
-            <CareerMatchPage />
-        </Shell>
-    )
-}
+if (window.location.pathname === "/")
+  window.history.replaceState(null, "", "/career-match");
 
-createRoot(document.getElementById('root')).render(
-    <SessionProvider>
-        <App />
-    </SessionProvider>
-)
+createRoot(document.getElementById("root")).render(
+  <SessionProvider>
+    <Portal />
+  </SessionProvider>,
+);

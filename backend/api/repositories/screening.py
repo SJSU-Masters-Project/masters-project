@@ -191,6 +191,18 @@ def get_owned_run(candidate_user_id, run_id) -> dict | None:
     )
 
 
+def get_latest_owned_job_run(candidate_user_id, job_id) -> dict | None:
+    return _runs().find_one(
+        {
+            "schema_version": SCHEMA_VERSION,
+            "execution_mode": "live",
+            "candidate_user_id": parse_object_id(candidate_user_id),
+            "job_id": parse_object_id(job_id),
+        },
+        sort=[("created_at", -1), ("_id", -1)],
+    )
+
+
 def create_requested_run(
     candidate_user_id,
     job_id,

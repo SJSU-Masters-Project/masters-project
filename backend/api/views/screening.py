@@ -54,6 +54,16 @@ class ScreeningRunsView(APIView):
     permission_classes = [IsAuthenticated, IsCandidate]
 
     @extend_schema(
+        parameters=[ScreeningRunCreateIn],
+        responses={200: ScreeningRunDetailOut, 204: None},
+        operation_id="screening_runs_latest_for_job",
+    )
+    def get(self, request):
+        job_id = _parse_run_create_job_id(request.query_params.dict())
+        doc = screening_repo.get_latest_owned_job_run(request.user.user_id, job_id)
+        return _run_detail(doc) if doc is not None else Response(status=204)
+
+    @extend_schema(
         request=ScreeningRunCreateIn,
         responses={202: ScreeningRunCreateOut},
         operation_id="screening_runs_create",
@@ -126,33 +136,36 @@ class ScreeningRunDetailView(APIView):
         doc = screening_repo.get_owned_run(request.user.user_id, run_id)
         if doc is None:
             raise ApiError(404, "not_found", "Resource not found.")
+        return _run_detail(doc)
 
-        try:
-            status, result, error = screening_repo.load_validated_run_state(doc)
-        except ValueError:
-            raise ApiError(
-                409,
-                "screening_evidence_invalid",
-                "Stored screening evidence failed source verification.",
-            ) from None
 
-        return Response(
-            {
-                "run_id": str(doc["_id"]),
-                "status": status,
-                "candidate_id": str(doc["candidate_user_id"]),
-                "job_id": str(doc["job_id"]),
-                "execution_mode": doc.get("execution_mode", "live"),
-                "candidate_revision": doc["candidate_revision"],
-                "job_revision": doc["job_revision"],
-                "created_at": to_iso(doc["created_at"]),
-                "started_at": to_iso(doc["started_at"]) if doc.get("started_at") else None,
-                "finished_at": to_iso(doc["finished_at"]) if doc.get("finished_at") else None,
-                "progress": screening_repo.sanitize_public_dict(doc.get("progress")),
-                "result": result,
-                "error": error,
-            }
-        )
+def _run_detail(doc):
+    try:
+        status, result, error = screening_repo.load_validated_run_state(doc)
+    except ValueError:
+        raise ApiError(
+            409,
+            "screening_evidence_invalid",
+            "Stored screening evidence failed source verification.",
+        ) from None
+
+    return Response(
+        {
+            "run_id": str(doc["_id"]),
+            "status": status,
+            "candidate_id": str(doc["candidate_user_id"]),
+            "job_id": str(doc["job_id"]),
+            "execution_mode": doc.get("execution_mode", "live"),
+            "candidate_revision": doc["candidate_revision"],
+            "job_revision": doc["job_revision"],
+            "created_at": to_iso(doc["created_at"]),
+            "started_at": to_iso(doc["started_at"]) if doc.get("started_at") else None,
+            "finished_at": to_iso(doc["finished_at"]) if doc.get("finished_at") else None,
+            "progress": screening_repo.sanitize_public_dict(doc.get("progress")),
+            "result": result,
+            "error": error,
+        }
+    )
 
 
 class ScreeningCapabilitiesView(APIView):

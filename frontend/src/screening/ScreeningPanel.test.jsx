@@ -3,8 +3,11 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ScreeningPanel from './ScreeningPanel'
 
-const mock = vi.hoisted(() => ({ api: vi.fn() }))
-vi.mock('../api', () => ({ api: mock.api }))
+const mock = vi.hoisted(() => ({ api: vi.fn(), latest: vi.fn() }))
+vi.mock('../api', () => ({
+    api: (path, options) =>
+        path === '/me/screening-runs' && options?.method !== 'POST' ? mock.latest(options.params.job_id) : mock.api(path, options),
+}))
 const capabilities = {
     worker_status: 'partial',
     stages: { B: { status: 'ready' }, U: { status: 'unavailable', reason: 'Resolver unavailable' }, T: { status: 'ready' } },
@@ -83,6 +86,7 @@ beforeEach(() => {
     vi.useFakeTimers()
     globalThis.IS_REACT_ACT_ENVIRONMENT = true
     mock.api.mockReset()
+    mock.latest.mockReset().mockResolvedValue(null)
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -94,6 +98,37 @@ afterEach(() => {
 })
 
 describe('candidate screening (synthetic fixtures)', () => {
+    it('keeps a saved score visible when the worker is offline and refreshes availability', async () => {
+        let workerStatus = 'unavailable'
+        mock.latest.mockResolvedValue(run('done', { result }))
+        mock.api.mockImplementation((path) =>
+            Promise.resolve(
+                path === '/me/screening-capabilities' ? { ...capabilities, worker_status: workerStatus } : run('done', { result })
+            )
+        )
+        await mount()
+        expect(container.textContent).toContain('Coverage by configuration')
+        const unavailable = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Screening unavailable')
+        expect(unavailable.disabled).toBe(true)
+        workerStatus = 'ready'
+        await click('Check again')
+        expect(container.textContent).toContain('Run screening again')
+        expect(mock.api.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
+    })
+    it('restores the latest verified run and shows current worker progress without posting', async () => {
+        const progress = { stage: 'U', detail: 'Resolving an unresolved term with the model' }
+        mock.latest.mockResolvedValue(run('running', { progress }))
+        mock.api.mockImplementation((path) =>
+            Promise.resolve(path === '/me/screening-capabilities' ? capabilities : run('done', { result }))
+        )
+        await mount()
+        expect(mock.latest).toHaveBeenCalledWith('job-1')
+        expect(container.textContent).toContain('Screening in progress')
+        expect(container.textContent).toContain(progress.detail)
+        await act(async () => vi.advanceTimersByTimeAsync(0))
+        expect(container.textContent).toContain('Coverage by configuration')
+        expect(mock.api.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
+    })
     it('posts the selected job, polls the requested run, and labels partial results and origins', async () => {
         let status = 'running'
         mock.api.mockImplementation((path) => {
