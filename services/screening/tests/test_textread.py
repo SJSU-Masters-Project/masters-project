@@ -1,6 +1,7 @@
 import io
 import sys
 import zipfile
+import zlib
 from pathlib import Path
 
 import pytest
@@ -41,11 +42,30 @@ def test_reading_past_the_time_limit_is_refused(monkeypatch):
         extract_text((FILES / "resume_10004.pdf").read_bytes())
 
 
+def bomb_pdf(mb):
+    """A small PDF whose one page holds `mb` megabytes of text once its stream is decompressed."""
+    stream = zlib.compress(b"BT /F1 12 Tf 72 712 Td (" + b"A" * (mb << 20) + b") Tj ET", 9)
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+            b"/Resources << /Font << /F1 5 0 R >> >> >>",
+            b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(stream) + stream + b"\nendstream",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for i, o in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % i + o + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
+    return bytes(out)
+
+
 @pytest.mark.skipif(sys.platform == "darwin", reason="macOS does not enforce address-space limits")
 def test_reading_past_the_memory_limit_is_refused(monkeypatch):
     monkeypatch.setattr(textread, "MEMORY_LIMIT_BYTES", 64 * 1024 * 1024)
     with pytest.raises(Refused, match="1 GB"):
-        extract_text((FILES / "resume_10004.pdf").read_bytes())
+        extract_text(bomb_pdf(100))  # 100 KB on disk, 100 MB of text inside
 
 
 def test_english_check():

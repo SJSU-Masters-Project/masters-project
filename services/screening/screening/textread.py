@@ -62,12 +62,16 @@ def _docx_text(data):
     return "\n".join(parts)
 
 
-def _child(file_type):
-    """Entry point of the child process: bytes on stdin, text on stdout."""
+def _child(file_type, memory_limit):
+    """Entry point of the child process: bytes on stdin, text on stdout. The parsers are imported before the limit
+    is set, so the limit applies to reading the document."""
+    import docx  # noqa: F401
+    import pypdf  # noqa: F401
+
     try:
         import resource
 
-        resource.setrlimit(resource.RLIMIT_AS, (MEMORY_LIMIT_BYTES, MEMORY_LIMIT_BYTES))
+        resource.setrlimit(resource.RLIMIT_AS, (memory_limit, memory_limit))
     except (ImportError, ValueError, OSError):
         pass  # not enforceable on this system; the time limit still applies
     data = sys.stdin.buffer.read()
@@ -81,8 +85,8 @@ def extract_text(data):
     if file_type is None:
         raise Refused("the file is not a PDF or Word document")
     try:
-        out = subprocess.run([sys.executable, "-m", "screening.textread", file_type], input=data,
-                             capture_output=True, timeout=TIME_LIMIT_SECONDS)
+        child = [sys.executable, "-m", "screening.textread", file_type, str(MEMORY_LIMIT_BYTES)]
+        out = subprocess.run(child, input=data, capture_output=True, timeout=TIME_LIMIT_SECONDS)
     except subprocess.TimeoutExpired as e:
         raise Refused("reading the file took longer than 60 seconds") from e
     if out.returncode != 0:
@@ -112,4 +116,4 @@ def is_english(text, threshold=0.06):
 
 
 if __name__ == "__main__":
-    _child(sys.argv[1])
+    _child(sys.argv[1], int(sys.argv[2]))
