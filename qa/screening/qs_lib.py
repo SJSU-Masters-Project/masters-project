@@ -83,6 +83,17 @@ class ScreeningStack(m.Stack):
             fh.write(cp.stderr[-3000:])
         return cp
 
+    def run_matching_worker(self, timeout=900):
+        """Existing MiniLM matching worker, so CareerMatch has ranked jobs (View fit cards)."""
+        return subprocess.run(
+            [self.cfg.worker_py, "-m", "services.matching_worker", "--drain"],
+            cwd=self.cfg.repo,
+            env=self.worker_env(),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+
     def spawn_worker(self, **env_extra) -> subprocess.Popen:
         """Long-running polling worker (for async-execution tests). Caller must terminate."""
         log = (self.log_dir / "screening_worker_poll.log").open("ab")

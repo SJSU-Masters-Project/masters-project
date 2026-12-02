@@ -72,6 +72,7 @@ def main():
     ap.add_argument("--candidates", type=int, default=1)
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--port", type=int, default=0)
+    ap.add_argument("--with-matching", action="store_true", help="also run matching (UI cards)")
     args = ap.parse_args()
     cfg = qs.m.Config()
     stack = qs.ScreeningStack(cfg, args.db, OUT / f"demo-{int(time.time())}")
@@ -142,6 +143,11 @@ def main():
                     for job in w["jobs"]:
                         qs.request_screening(stack, c["user"], job["portal_id"])
             stack.run_worker("--drain", **wenv)
+            if args.with_matching:
+                for c in w["candidates"].values():
+                    stack.client.post("/v1/me/matching-runs", user=c["user"], body={})
+                cp = stack.run_matching_worker()
+                print(f"matching worker rc={cp.returncode}")
             users = {k: c["user"][0] for k, c in w["candidates"].items()}
             (OUT / "ui_users.json").write_text(json.dumps(users))
             print("UI_USERS=" + json.dumps(users), flush=True)
