@@ -168,6 +168,34 @@ describe('candidate screening (synthetic fixtures)', () => {
         expect(container.textContent).toContain('Coverage by configuration')
         expect(mock.api.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
     })
+    it('shows the direct match for a baseline-only run and keeps alias records separate', async () => {
+        const baseline = {
+            ...result,
+            configurations: {
+                ...result.configurations,
+                B: { status: 'ready', score: 0.5, advances: true },
+                BT: { status: 'unavailable', score: null, advances: null },
+                BTU: { status: 'unavailable', score: null, advances: null },
+            },
+            requirements: [...result.requirements, { uri: 'skill:sql', label: 'SQL', weight: 1, source_mentions: [] }],
+            contributions: [
+                { requirement_uri: 'skill:python', requirement_weight: 1, credits: { B: 1, BU: null, BT: null, BTU: null } },
+                { requirement_uri: 'skill:sql', requirement_weight: 1, credits: { B: 0, BU: null, BT: null, BTU: null } },
+            ],
+            evidence: [result.evidence[0], { ...result.evidence[1], relation: 'alias' }],
+        }
+        mock.latest.mockResolvedValue(run('partial', { result: baseline }))
+        mock.api.mockResolvedValue(capabilities)
+        await mount()
+        expect(container.textContent).toContain('1 of 2 requirements received direct credit.')
+        const [requirement, audit, other] = container.querySelectorAll('details')
+        expect(requirement.querySelector('summary').textContent).toContain('Python · 1 direct credit')
+        expect(requirement.textContent).toContain('direct quote')
+        expect(requirement.textContent).not.toContain('resolved quote')
+        expect(audit.querySelector('summary').textContent).toContain('Full screening audit')
+        expect(other.open).toBe(false)
+        expect(other.textContent).toContain('resolved quote')
+    })
     it('posts the selected job, polls the requested run, and labels partial results and origins', async () => {
         let status = 'running'
         mock.api.mockImplementation((path) => {

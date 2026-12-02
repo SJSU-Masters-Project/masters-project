@@ -11,6 +11,7 @@ const configs = [
     ['BTU', 'B+T+U'],
 ]
 const origins = { B: 'Direct', U: 'Resolved', T_base: 'Inferred (base context)', T_both: 'Inferred (combined context)' }
+const configOrigins = { B: ['B'], BU: ['B', 'U'], BT: ['B', 'T_base'], BTU: ['B', 'U', 'T_base', 'T_both'] }
 const display = (value) => (typeof value === 'string' && value ? value.replaceAll('_', ' ') : 'unavailable')
 const number = (value) => (typeof value === 'number' && Number.isFinite(value) ? value.toFixed(4) : '—')
 const creditNumber = new Intl.NumberFormat('en', { maximumFractionDigits: 4 })
@@ -42,11 +43,58 @@ function SourceQuote({ source }) {
     )
 }
 
+function RequirementEvidence({ requirement, quotes, children }) {
+    return (
+        <details className={styles.disclosure}>
+            <summary>
+                <strong>{requirement.label || 'Requirement'}</strong> · {children}
+            </summary>
+            {(requirement.source_mentions || []).map((quote, index) => (
+                <SourceQuote key={index} source={quote} />
+            ))}
+            {quotes.map((item) => (
+                <div key={item.evidence_id}>
+                    <small className={styles.hint}>{origins[item.origin]}</small>
+                    <SourceQuote source={item.source} />
+                </div>
+            ))}
+            {quotes.length === 0 && <p className={styles.hint}>No supporting excerpt supplied.</p>}
+        </details>
+    )
+}
+
+function AuditEvidence({ items, labels }) {
+    return items.map((item, index) => (
+        <div className={styles.evidence} key={item.evidence_id || index}>
+            <strong>{origins[item.origin] || display(item.origin)}</strong> · {display(item.status)}
+            {item.uri ? ` · ${labels.get(item.uri) || item.uri}` : ''}
+            {item.credit > 0 ? ` · Evidence credit ${creditNumber.format(item.credit)}` : ''}
+            {item.relation ? ` · Relation ${item.relation}` : ''}
+            {item.status === 'accepted' && <SourceQuote source={item.source} />}
+        </div>
+    ))
+}
+
 function ScreeningResult({ result, partial }) {
     const requirements = Array.isArray(result.requirements) ? result.requirements : []
     const evidence = Array.isArray(result.evidence) ? result.evidence : []
     const contributions = Array.isArray(result.contributions) ? result.contributions : []
     const creditsByRequirement = new Map(contributions.map((item) => [item.requirement_uri, item.credits]))
+    const labels = new Map(requirements.map(({ uri, label }) => [uri, label]))
+    const readyConfigs = configs.map(([key]) => key).filter((key) => result.configurations?.[key]?.status === 'ready')
+    const directOnly = partial && readyConfigs.length === 1 && readyConfigs[0] === 'B'
+    const credited = evidence.filter(
+        (item) =>
+            item.status === 'accepted' &&
+            item.credit > 0 &&
+            readyConfigs.some(
+                (key) =>
+                    configOrigins[key].includes(item.origin) && Math.abs(creditsByRequirement.get(item.uri)?.[key] - item.credit) <= 1e-9
+            )
+    )
+    const creditedItems = new Set(credited)
+    const otherEvidence = evidence.filter((item) => !creditedItems.has(item))
+    const directMatches = directOnly ? requirements.filter(({ uri }) => creditsByRequirement.get(uri)?.B > 0) : []
     const gains = requirements
         .map((requirement) => ({ requirement, credits: creditsByRequirement.get(requirement.uri) }))
         .filter(({ credits }) => Number.isFinite(credits?.B) && Number.isFinite(credits?.BTU) && credits.BTU > credits.B)
@@ -54,13 +102,8 @@ function ScreeningResult({ result, partial }) {
             requirement,
             gain: credits.BTU - credits.B,
             combinedOnly: [credits.BU, credits.BT].every((credit) => Number.isFinite(credit) && credit < credits.BTU),
-            quotes: evidence.filter(
-                (item) =>
-                    item.uri === requirement.uri &&
-                    item.status === 'accepted' &&
-                    Object.hasOwn(origins, item.origin) &&
-                    item.credit === credits.BTU &&
-                    item.source?.quote
+            quotes: credited.filter(
+                (item) => item.uri === requirement.uri && Math.abs(item.credit - credits.BTU) <= 1e-9 && item.source?.quote
             ),
         }))
         .sort((a, b) => Number(b.combinedOnly) - Number(a.combinedOnly) || b.gain - a.gain)
@@ -116,6 +159,24 @@ function ScreeningResult({ result, partial }) {
             {partial && (
                 <p className={styles.hint}>Coverage is shown for configurations that could run. A dash indicates missing coverage.</p>
             )}
+            {directOnly && requirements.length > 0 && (
+                <>
+                    <h4>What counted in this run</h4>
+                    <p>
+                        {directMatches.length} of {requirements.length} requirements received direct credit. The other configurations needed
+                        stages that were unavailable for this run.
+                    </p>
+                    {directMatches.map((requirement) => (
+                        <RequirementEvidence
+                            key={requirement.uri}
+                            requirement={requirement}
+                            quotes={credited.filter((item) => item.uri === requirement.uri && item.source?.quote)}
+                        >
+                            {creditNumber.format(creditsByRequirement.get(requirement.uri).B)} direct credit
+                        </RequirementEvidence>
+                    ))}
+                </>
+            )}
             {gains.length > 0 && (
                 <>
                     <h4>What changed from B to B+T+U</h4>
@@ -123,22 +184,10 @@ function ScreeningResult({ result, partial }) {
                         Expand a requirement to compare the job and résumé excerpts. Review each skill mapping for fit.
                     </p>
                     {gains.map(({ requirement, gain, combinedOnly, quotes }) => (
-                        <details className={styles.disclosure} key={requirement.uri}>
-                            <summary>
-                                <strong>{requirement.label || 'Requirement'}</strong> · +{creditNumber.format(gain)} credit
-                                {combinedOnly && ' · Highest credit with both stages'}
-                            </summary>
-                            {(requirement.source_mentions || []).map((quote, index) => (
-                                <SourceQuote key={index} source={quote} />
-                            ))}
-                            {quotes.map((item) => (
-                                <div key={item.evidence_id}>
-                                    <small className={styles.hint}>{origins[item.origin]}</small>
-                                    <SourceQuote source={item.source} />
-                                </div>
-                            ))}
-                            {quotes.length === 0 && <p className={styles.hint}>No supporting excerpt supplied.</p>}
-                        </details>
+                        <RequirementEvidence key={requirement.uri} requirement={requirement} quotes={quotes}>
+                            +{creditNumber.format(gain)} credit
+                            {combinedOnly && ' · Highest credit with both stages'}
+                        </RequirementEvidence>
                     ))}
                 </>
             )}
@@ -163,9 +212,10 @@ function ScreeningResult({ result, partial }) {
                             <strong>{requirement.label || requirement.uri || 'Requirement'}</strong>
                             <span className={styles.hint}> · Weight {number(requirement.weight)}</span>
                             <p className={styles.credits}>
-                                {configs.map(([key, label]) => (
+                                {configs.map(([key, label], i) => (
                                     <span key={key}>
-                                        {label}: {number(credits?.[key])}{' '}
+                                        {i > 0 && ' · '}
+                                        {label}: {number(credits?.[key])}
                                     </span>
                                 ))}
                             </p>
@@ -175,21 +225,22 @@ function ScreeningResult({ result, partial }) {
                         </div>
                     )
                 })}
-                <h4>Candidate evidence considered</h4>
+                <h4>Evidence behind awarded credits</h4>
                 <p className={styles.hint}>
-                    The audit includes candidate skills outside the job requirements and resolution attempts with zero credit. Source
-                    verification confirms that a quote appears in the text. Semantic support requires review.
+                    Source verification confirms that a quote appears in the text. Semantic support requires review.
                 </p>
-                {evidence.length === 0 && <p>No evidence was supplied.</p>}
-                {evidence.map((item, index) => (
-                    <div className={styles.evidence} key={item.evidence_id || index}>
-                        <strong>{origins[item.origin] || display(item.origin)}</strong> · {display(item.status)}
-                        {item.uri ? ` · ${requirements.find((r) => r.uri === item.uri)?.label || item.uri}` : ''}
-                        {typeof item.credit === 'number' ? ` · Credit ${number(item.credit)}` : ''}
-                        {item.relation ? ` · Relation ${item.relation}` : ''}
-                        {item.status === 'accepted' && <SourceQuote source={item.source} />}
-                    </div>
-                ))}
+                {credited.length === 0 && <p>No evidence earned credit in the scored configurations.</p>}
+                <AuditEvidence items={credited} labels={labels} />
+                {otherEvidence.length > 0 && (
+                    <details className={styles.disclosure}>
+                        <summary>Other evidence considered ({otherEvidence.length})</summary>
+                        <p className={styles.hint}>
+                            Includes skills outside the job requirements, lower-credit evidence, and resolution records from unavailable
+                            stages.
+                        </p>
+                        <AuditEvidence items={otherEvidence} labels={labels} />
+                    </details>
+                )}
                 {result.limitations?.length > 0 && (
                     <>
                         <h4>Limitations</h4>
