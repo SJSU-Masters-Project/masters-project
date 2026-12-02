@@ -21,6 +21,7 @@ const stageReasons = {
     llm_endpoint_unconfigured: 'The language model was unavailable.',
     knowledge_db_unconfigured: 'The Wikipedia index was unavailable.',
     stage_u_unavailable: 'Term resolution did not finish.',
+    max_calls_per_run_exceeded: 'This run reached its language-model call limit before scoring every configuration.',
 }
 const stageReason = (reason) => stageReasons[reason] ?? display(reason)
 const activeStatuses = ['requested', 'running']
@@ -122,6 +123,9 @@ function ScreeningResult({ result, partial }) {
     }
     const readyConfigs = configs.map(([key]) => key).filter((key) => result.configurations?.[key]?.status === 'ready')
     const directOnly = partial && readyConfigs.length === 1 && readyConfigs[0] === 'B'
+    const incompleteStage = partial
+        ? Object.values(result.stages ?? {}).find((stage) => !['ready', 'not_needed'].includes(stage.status) && stage.reason)
+        : null
     const credited = evidence.filter(
         (item) =>
             item.status === 'accepted' &&
@@ -203,8 +207,7 @@ function ScreeningResult({ result, partial }) {
             <p className={styles.hint}>B = direct matching · U = term resolution · T = transfer inference</p>
             {partial && (
                 <p className={styles.hint}>
-                    {result.stages?.U?.status === 'unavailable' && result.stages.U.reason && `${stageReason(result.stages.U.reason)} `}A
-                    dash means that configuration produced no score.
+                    {incompleteStage && `${stageReason(incompleteStage.reason)} `}A dash means that configuration produced no score.
                 </p>
             )}
             {directOnly && requirements.length > 0 && (
