@@ -145,7 +145,7 @@ export default function JobScreeningPage({ id }) {
             setJob(j)
             setReqs(r)
             setApps(a.items)
-            if (r.status === 'pending' || a.items.some((x) => !x.scores)) timer.current = setTimeout(load, 3000)
+            timer.current = setTimeout(load, 3000) // new applicants and scores appear without a reload
         } catch (err) {
             setError(err.message)
         }
