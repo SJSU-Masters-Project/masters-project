@@ -1,6 +1,19 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { BriefcaseBusiness, Building2, CalendarDays, FileText, LogIn, LogOut, Moon, Sparkles, Sun, UserRound } from 'lucide-react'
+import {
+    BadgeCheck,
+    BriefcaseBusiness,
+    Building2,
+    CalendarDays,
+    FileText,
+    LogIn,
+    LogOut,
+    Moon,
+    Sparkles,
+    Sun,
+    UserRound,
+} from 'lucide-react'
 import { Link } from './router'
+import { useScreeningStatus } from './screening'
 import { useSession } from './session'
 import VirtualAssistant from './chat/VirtualAssistant'
 import './shell.css'
@@ -32,12 +45,13 @@ export function useTheme() {
     return [theme, toggle]
 }
 
-function navItems({ isCandidate, isEmployer }) {
+function navItems({ isCandidate, isEmployer, screening }) {
     const items = [{ to: '/jobs', label: 'Jobs', icon: BriefcaseBusiness, match: (p) => p === '/' || p.startsWith('/jobs') }]
     if (isCandidate) {
         items.push({ to: '/career-match', label: 'CareerMatch', icon: Sparkles, match: (p) => p.startsWith('/career-match') })
         items.push({ to: '/profile', label: 'Profile', icon: UserRound, match: (p) => p.startsWith('/profile') })
         items.push({ to: '/resumes', label: 'Resumes', icon: FileText, match: (p) => p.startsWith('/resumes') })
+        if (screening) items.push({ to: '/skills', label: 'Skills', icon: BadgeCheck, match: (p) => p.startsWith('/skills') })
     }
     if (isEmployer) items.push({ to: '/employer', label: 'Company', icon: Building2, match: (p) => p.startsWith('/employer') })
     return items
@@ -45,7 +59,8 @@ function navItems({ isCandidate, isEmployer }) {
 
 export default function Shell({ path, theme, toggleTheme, children }) {
     const { user, isLoggedIn, isCandidate, isEmployer, signOut } = useSession()
-    const items = navItems({ isCandidate, isEmployer })
+    const screening = useScreeningStatus(isCandidate)
+    const items = navItems({ isCandidate, isEmployer, screening: screening.enabled })
     const today = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
 
     const links = (

@@ -12,6 +12,7 @@ import JobsPage from './pages/JobsPage'
 import CareerMatchPage from './pages/CareerMatchPage'
 import ProfilePage from './pages/ProfilePage'
 import ResumesPage from './pages/ResumesPage'
+import SkillsPage from './pages/SkillsPage'
 import './theme.css'
 
 function NotFound() {
@@ -37,6 +38,7 @@ function Routes({ path }) {
     if (path === '/career-match') return <CareerMatchPage />
     if (path === '/profile') return <ProfilePage />
     if (path === '/resumes') return <ResumesPage />
+    if (path === '/skills') return <SkillsPage notFound={<NotFound />} />
     if (path === '/employer') return <EmployerPage />
     return <NotFound />
 }
