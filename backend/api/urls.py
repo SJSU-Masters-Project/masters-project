@@ -50,6 +50,27 @@ urlpatterns = [
         matching_views.match_explanation,
         name="match-explanation",
     ),
+    # Employer job-scoped matching (public profiles & public evidence only).
+    path(
+        "v1/jobs/<str:job_id>/matching-runs",
+        matching_views.job_matching_runs,
+        name="job-matching-runs",
+    ),
+    path(
+        "v1/jobs/<str:job_id>/matching-runs/<str:run_id>",
+        matching_views.job_matching_run_detail,
+        name="job-matching-run-detail",
+    ),
+    path(
+        "v1/jobs/<str:job_id>/matches",
+        matching_views.job_matches,
+        name="job-matches",
+    ),
+    path(
+        "v1/jobs/<str:job_id>/matches/explanation",
+        matching_views.job_match_explanation,
+        name="job-match-explanation",
+    ),
     # OpenAPI schema and docs.
     path("v1/schema/", SpectacularAPIView.as_view(), name="schema"),
     path(

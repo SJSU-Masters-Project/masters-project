@@ -89,3 +89,53 @@ class MatchExplanationOut(serializers.Serializer):
     not_evidenced_skills = serializers.ListField(child=serializers.CharField())
     evidence = EvidenceItemOut(many=True)
     graph_paths = serializers.ListField()
+
+
+class JobMatchingRunCreateOut(serializers.Serializer):
+    run_id = serializers.CharField()
+    status = serializers.CharField()
+    model = ModelMetadataOut()
+    job_id = serializers.CharField()
+
+
+class JobMatchingRunDetailOut(serializers.Serializer):
+    run_id = serializers.CharField()
+    status = serializers.CharField()
+    model = ModelMetadataOut()
+    job_id = serializers.CharField()
+    created_at = serializers.CharField()
+    started_at = serializers.CharField(allow_null=True)
+    finished_at = serializers.CharField(allow_null=True)
+    result_count = serializers.IntegerField()
+    error = RunErrorOut(allow_null=True)
+
+
+class PublicCandidateSummaryOut(serializers.Serializer):
+    id = serializers.CharField()
+    full_name = serializers.CharField(allow_null=True)
+    headline = serializers.CharField(allow_null=True)
+    location = serializers.CharField(allow_null=True)
+    skills = serializers.ListField(child=serializers.CharField())
+
+
+class JobMatchItemOut(serializers.Serializer):
+    candidate = PublicCandidateSummaryOut()
+    score = serializers.FloatField()
+    rank = serializers.IntegerField()
+    evidence_status = serializers.CharField()
+
+
+class JobMatchListOut(serializers.Serializer):
+    run_id = serializers.CharField(allow_null=True)
+    status = serializers.CharField()
+    model = ModelMetadataOut(allow_null=True)
+    job_id = serializers.CharField()
+    items = JobMatchItemOut(many=True)
+    total = serializers.IntegerField()
+    limit = serializers.IntegerField()
+    offset = serializers.IntegerField()
+
+
+class JobExplanationQueryIn(serializers.Serializer):
+    candidate_id = serializers.CharField(required=True, allow_blank=False, trim_whitespace=True)
+    run_id = serializers.CharField(required=False, allow_blank=True, trim_whitespace=True)

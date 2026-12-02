@@ -7,6 +7,7 @@ import { useSession } from '../session'
 import { EmptyState, ErrorState, LoginRequired, Page, PageHeader, Pill, SkeletonGrid, Toast, cx } from '../ui'
 import ui from '../ui.module.css'
 import { CompanyForm, JobFormDialog } from './EmployerForms'
+import { JobMatchesDialog } from './EmployerMatchesDialog'
 import styles from './Employer.module.css'
 
 const STATUS_TONE = { draft: 'muted', open: 'success', closed: 'warning' }
@@ -19,6 +20,7 @@ export default function EmployerPage() {
     const [error, setError] = useState(null)
     const [editingCompany, setEditingCompany] = useState(false)
     const [jobDialog, setJobDialog] = useState(null) // { job } when open; job is null for a new one
+    const [matchesJob, setMatchesJob] = useState(null)
     const [busyId, setBusyId] = useState(null)
     const [toast, setToast] = useState(null)
 
@@ -156,14 +158,19 @@ export default function EmployerPage() {
                                         </button>
                                     )}
                                     {job.status === 'open' && (
-                                        <button
-                                            type="button"
-                                            className="btn danger small"
-                                            disabled={busyId === job.id}
-                                            onClick={() => transition(job, 'close')}
-                                        >
-                                            Close
-                                        </button>
+                                        <>
+                                            <button type="button" className="btn contained small" onClick={() => setMatchesJob(job)}>
+                                                Matched candidates
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="btn danger small"
+                                                disabled={busyId === job.id}
+                                                onClick={() => transition(job, 'close')}
+                                            >
+                                                Close
+                                            </button>
+                                        </>
                                     )}
                                 </div>
                             </li>
@@ -178,6 +185,7 @@ export default function EmployerPage() {
             <PageHeader icon={Building2} title="Company" subtitle="Manage your company profile and the jobs you post." />
             {body}
             <JobFormDialog open={Boolean(jobDialog)} job={jobDialog?.job} onClose={() => setJobDialog(null)} onSaved={onJobSaved} />
+            <JobMatchesDialog job={matchesJob} onClose={() => setMatchesJob(null)} />
             <Toast toast={toast} onClose={closeToast} />
         </Page>
     )

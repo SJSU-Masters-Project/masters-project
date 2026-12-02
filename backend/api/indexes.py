@@ -46,17 +46,33 @@ INDEXES = {
         ),
         IndexModel([("user_id", 1), ("sha256", 1)], name="user_sha"),
     ],
-    # Matching v1: candidate-scoped queue and coherent, idempotent result sets.
+    # Matching v1: candidate-scoped and employer job-scoped queues and result sets.
     "score_runs": [
         IndexModel(
             [("candidate_user_id", 1), ("model", 1)],
             unique=True,
-            partialFilterExpression={"status": {"$in": ["requested", "running"]}},
+            partialFilterExpression={
+                "candidate_user_id": {"$exists": True},
+                "status": {"$in": ["requested", "running"]},
+            },
             name="matching_active_candidate_model",
+        ),
+        IndexModel(
+            [("job_id", 1), ("model", 1)],
+            unique=True,
+            partialFilterExpression={
+                "scope": "job",
+                "status": {"$in": ["requested", "running"]},
+            },
+            name="matching_active_job_model",
         ),
         IndexModel(
             [("candidate_user_id", 1), ("status", 1), ("finished_at", -1)],
             name="matching_latest_candidate",
+        ),
+        IndexModel(
+            [("job_id", 1), ("scope", 1), ("status", 1), ("finished_at", -1)],
+            name="matching_latest_job",
         ),
         IndexModel([("status", 1), ("created_at", 1), ("_id", 1)], name="matching_queue"),
     ],

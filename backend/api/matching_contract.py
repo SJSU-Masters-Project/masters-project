@@ -148,6 +148,76 @@ def build_candidate_source(profile, resume=None):
     }
 
 
+def build_public_candidate_source(profile):
+    """Public-only candidate source for employer job-scoped matching.
+
+    Privacy policy:
+      - Only profiles with ``visibility == "public"`` are eligible.
+      - Private resumes (``resumes`` collection) are NEVER included.
+      - Hidden custom sections and hidden education are excluded.
+      - Dedicated personal/contact fields are excluded.
+    """
+    if not profile or not profile.get("_id") or not profile.get("user_id"):
+        raise SourceUnavailable("profile_missing")
+    if profile.get("visibility") != "public":
+        raise SourceUnavailable("profile_not_public")
+    candidate_id = str(profile["user_id"])
+    career = profile.get("career") or {}
+    visible_sections = [
+        s for s in (profile.get("sections") or []) if isinstance(s, dict) and s.get("visible")
+    ]
+    education = profile.get("education")
+    visible_education = (
+        education if isinstance(education, dict) and education.get("visible") else None
+    )
+    projection = {
+        "headline": career.get("headline") or "",
+        "skills": career.get("skills") or [],
+        "sections": visible_sections,
+        "education": visible_education,
+        "academic": profile.get("academic"),
+        "certifications": profile.get("certifications"),
+        "achievements": profile.get("achievements"),
+    }
+    if not any(projection.values()):
+        raise SourceUnavailable("candidate_text_empty")
+    source = _source("profile", profile["_id"], canonical_json(projection))
+    revision = fingerprint(
+        {
+            "schema_version": SCHEMA_VERSION,
+            "scope": "public_profile",
+            "candidate_id": candidate_id,
+            "sources": [{k: source[k] for k in ("kind", "source_id", "text_sha256")}],
+        }
+    )
+    return {
+        "candidate_id": candidate_id,
+        "primary_resume_id": None,
+        "sources": [source],
+        "text": source["text"],
+        "revision": revision,
+    }
+
+
+def public_candidate_pool_revision(profiles):
+    """Order-independent hash of all eligible public candidate profiles."""
+    entries = []
+    seen = set()
+    for profile in profiles:
+        if not profile or profile.get("visibility") != "public":
+            continue
+        try:
+            src = build_public_candidate_source(profile)
+        except SourceUnavailable:
+            continue
+        cid = src["candidate_id"]
+        if cid in seen:
+            raise ValueError("duplicate_candidate_id")
+        seen.add(cid)
+        entries.append({"candidate_id": cid, "revision": src["revision"]})
+    return fingerprint(sorted(entries, key=lambda e: e["candidate_id"]))
+
+
 def build_job_source(job):
     if not job or not job.get("_id") or not isinstance(job.get("description"), str):
         raise SourceUnavailable("job_text_missing")

@@ -15,8 +15,10 @@ from api.matching_contract import (
     SourceUnavailable,
     build_candidate_source,
     build_job_source,
+    build_public_candidate_source,
     job_pool_revision,
     model_metadata,
+    public_candidate_pool_revision,
     validate_explanation_evidence,
 )
 from api.mongo import get_database
@@ -349,3 +351,241 @@ def get_candidate_explanation(
         raise ValueError("matching_evidence_invalid") from None
 
     return run_doc, "ready", expl_doc
+
+
+# ---------------------------------------------------------------------------
+# Employer job-scoped matching (public profiles & public evidence ONLY)
+# ---------------------------------------------------------------------------
+
+
+def _profiles():
+    return get_database().profiles
+
+
+def find_active_job_run(job_id, model: str) -> dict | None:
+    return _runs().find_one(
+        {
+            "scope": "job",
+            "job_id": parse_object_id(job_id),
+            "model": model,
+            "status": {"$in": ["requested", "running"]},
+        }
+    )
+
+
+def get_job_run(job_id, run_id) -> dict | None:
+    return _runs().find_one(
+        {
+            "_id": parse_object_id(run_id),
+            "scope": "job",
+            "job_id": parse_object_id(job_id),
+        }
+    )
+
+
+def get_latest_completed_job_run(job_id) -> dict | None:
+    return _runs().find_one(
+        {"scope": "job", "job_id": parse_object_id(job_id), "status": "done"},
+        sort=[("finished_at", -1), ("_id", -1)],
+    )
+
+
+def create_job_run(
+    job_id, requested_by_user_id, *, model: str, job_revision: str
+) -> tuple[dict, bool]:
+    job_oid = parse_object_id(job_id)
+    req_oid = parse_object_id(requested_by_user_id)
+    now = utcnow()
+    doc = {
+        "_id": ObjectId(),
+        "schema_version": SCHEMA_VERSION,
+        "scope": "job",
+        "job_id": job_oid,
+        "requested_by": req_oid,
+        "model": model,
+        "model_metadata": model_metadata(model),
+        "config": dict(DEFAULT_SCORING_CONFIG),
+        "status": "requested",
+        "job_revision": job_revision,
+        "candidate_pool_revision": None,
+        "created_at": now,
+        "started_at": None,
+        "finished_at": None,
+        "result_count": 0,
+        "error": None,
+    }
+    try:
+        _runs().insert_one(doc)
+    except DuplicateKeyError:
+        existing = find_active_job_run(job_id, model)
+        if existing is not None:
+            return existing, False
+        raise
+    return doc, True
+
+
+def _check_job_run_freshness(
+    run_doc: dict,
+) -> tuple[bool, dict | None, dict[ObjectId, dict], dict[ObjectId, dict]]:
+    job_doc = _jobs().find_one({"_id": run_doc["job_id"], "status": "open"})
+    if job_doc is None:
+        return False, None, {}, {}
+    try:
+        job_source = build_job_source(job_doc)
+    except SourceUnavailable:
+        return False, None, {}, {}
+    if job_source["revision"] != run_doc.get("job_revision"):
+        return False, None, {}, {}
+
+    raw_profiles = list(_profiles().find({"visibility": "public"}))
+    pool_rev = public_candidate_pool_revision(raw_profiles)
+    if pool_rev != run_doc.get("candidate_pool_revision"):
+        return False, job_source, {}, {}
+
+    profiles_by_uid: dict[ObjectId, dict] = {}
+    sources_by_uid: dict[ObjectId, dict] = {}
+    for p in raw_profiles:
+        try:
+            src = build_public_candidate_source(p)
+        except SourceUnavailable:
+            continue
+        profiles_by_uid[p["user_id"]] = p
+        sources_by_uid[p["user_id"]] = src
+
+    expected = run_doc.get("result_count")
+    if expected != len(profiles_by_uid):
+        return False, job_source, {}, {}
+    if (
+        _scores().count_documents({"run_id": run_doc["_id"], "job_id": run_doc["job_id"]})
+        != expected
+    ):
+        return False, job_source, {}, {}
+    return True, job_source, profiles_by_uid, sources_by_uid
+
+
+def present_job_run_status(run_doc: dict) -> str:
+    status = run_doc["status"]
+    if status != "done":
+        return status
+    fresh, _, _, _ = _check_job_run_freshness(run_doc)
+    return "done" if fresh else "stale"
+
+
+def public_candidate_summary(profile: dict) -> dict:
+    """Safe public candidate summary for employer match lists (no private fields/resumes)."""
+    personal = profile.get("personal") or {}
+    career = profile.get("career") or {}
+    return {
+        "id": str(profile["user_id"]),
+        "full_name": personal.get("fullName") or None,
+        "headline": career.get("headline") or None,
+        "location": personal.get("location") or None,
+        "skills": list(career.get("skills") or []),
+    }
+
+
+def list_job_matches(
+    job_id,
+    *,
+    run_id: str | None,
+    page: dict,
+) -> tuple[dict | None, str, list[tuple[dict, dict]], int]:
+    if run_id:
+        run_doc = get_job_run(job_id, run_id)
+        if run_doc is None:
+            raise LookupError("run_not_found")
+    else:
+        run_doc = get_latest_completed_job_run(job_id)
+        if run_doc is None:
+            return None, "not_run", [], 0
+
+    status = run_doc["status"]
+    if status in ("requested", "running", "failed"):
+        return run_doc, status, [], 0
+
+    fresh, job_source, profiles_by_uid, sources_by_uid = _check_job_run_freshness(run_doc)
+    if not fresh or job_source is None:
+        return run_doc, "stale", [], 0
+
+    job_oid = parse_object_id(job_id)
+    score_docs = list(
+        _scores()
+        .find({"run_id": run_doc["_id"], "job_id": job_oid})
+        .sort([("rank_for_job", 1), ("candidate_user_id", 1)])
+    )
+    pairs: list[tuple[dict, dict]] = []
+    for score_doc in score_docs:
+        if score_doc.get("job_revision") != job_source["revision"] or score_doc.get(
+            "model"
+        ) != run_doc.get("model"):
+            return run_doc, "stale", [], 0
+        profile = profiles_by_uid.get(score_doc["candidate_user_id"])
+        if profile is None:
+            continue
+        cand_src = sources_by_uid[profile["user_id"]]
+        if score_doc.get("candidate_revision") != cand_src["revision"]:
+            return run_doc, "stale", [], 0
+        pairs.append((profile, score_doc))
+
+    total = len(pairs)
+    offset = page["offset"]
+    limit = page["limit"]
+    return run_doc, "done", pairs[offset : offset + limit], total
+
+
+def get_job_explanation(
+    job_id,
+    *,
+    candidate_id: str,
+    run_id: str | None = None,
+) -> tuple[dict, str, dict | None]:
+    job_oid = parse_object_id(job_id)
+    cand_oid = parse_object_id(candidate_id)
+
+    if run_id:
+        run_doc = get_job_run(job_oid, run_id)
+    else:
+        run_doc = get_latest_completed_job_run(job_oid)
+    if run_doc is None:
+        raise LookupError("run_not_found")
+
+    status = run_doc["status"]
+    if status in ("requested", "running"):
+        profile = _profiles().find_one({"user_id": cand_oid, "visibility": "public"})
+        if profile is None:
+            raise LookupError("candidate_not_found")
+        return run_doc, "pending", None
+    if status == "failed":
+        raise ValueError("matching_run_failed")
+
+    fresh, job_source, profiles_by_uid, sources_by_uid = _check_job_run_freshness(run_doc)
+    if not fresh or job_source is None:
+        raise ValueError("matching_result_stale")
+    if cand_oid not in profiles_by_uid:
+        raise LookupError("candidate_not_found")
+    cand_source = sources_by_uid[cand_oid]
+
+    explanation = _explanations().find_one(
+        {"run_id": run_doc["_id"], "candidate_user_id": cand_oid, "job_id": job_oid}
+    )
+    if explanation is None:
+        raise LookupError("explanation_not_found")
+
+    if (
+        explanation.get("candidate_revision") != cand_source["revision"]
+        or explanation.get("job_revision") != job_source["revision"]
+        or explanation.get("model") != run_doc.get("model")
+    ):
+        raise ValueError("matching_result_stale")
+
+    # Enforce strict public-evidence policy: no resume quotes allowed for employer reads
+    for item in explanation.get("evidence") or []:
+        if item.get("source_kind") != "profile":
+            raise ValueError("matching_evidence_invalid")
+
+    try:
+        validate_explanation_evidence(explanation, cand_source["sources"] + [job_source])
+    except ValueError:
+        raise ValueError("matching_evidence_invalid") from None
+
+    return run_doc, "ready", explanation

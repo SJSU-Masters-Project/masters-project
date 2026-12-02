@@ -120,6 +120,31 @@ class MatchingStorage:
     def list_open_jobs(self) -> list[dict]:
         return list(self.db.jobs.find({"status": "open"}))
 
+    def get_open_job(self, job_id) -> dict | None:
+        return self.db.jobs.find_one({"_id": job_id, "status": "open"})
+
+    def list_public_profiles(self) -> list[dict]:
+        return list(self.db.profiles.find({"visibility": "public"}))
+
+    def update_job_run_snapshot(
+        self,
+        run_id,
+        *,
+        candidate_pool_revision: str,
+        model_meta: dict,
+        config: dict,
+    ) -> None:
+        self.db.score_runs.update_one(
+            {"_id": run_id, "status": "running"},
+            {
+                "$set": {
+                    "candidate_pool_revision": candidate_pool_revision,
+                    "model_metadata": model_meta,
+                    "config": config,
+                }
+            },
+        )
+
     def upsert_match_score(self, doc: dict) -> None:
         key = {
             "run_id": doc["run_id"],
