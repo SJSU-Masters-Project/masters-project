@@ -404,8 +404,8 @@ def check_knowledge_db(db_path: str | Path) -> tuple[bool, str | None]:
             }
             if not {"pages", "fts"} <= tables:
                 return False, "knowledge_db_schema_invalid"
-            count = con.execute("SELECT count(*) FROM pages").fetchone()[0]
-            if count <= 0:
+            # Heartbeats only need to establish that the index contains a page.
+            if con.execute("SELECT 1 FROM pages LIMIT 1").fetchone() is None:
                 return False, "knowledge_db_empty"
             return True, None
         finally:

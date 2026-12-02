@@ -16,6 +16,13 @@ const display = (value) => (typeof value === 'string' && value ? value.replaceAl
 const number = (value) => (typeof value === 'number' && Number.isFinite(value) ? value.toFixed(4) : '—')
 const creditNumber = new Intl.NumberFormat('en', { maximumFractionDigits: 4 })
 const stageNames = { B: 'Direct skill matching', U: 'Term resolution', T_base: 'Transfer inference', T_both: 'Combined inference' }
+const stageReasons = {
+    llm_and_knowledge_unavailable: 'The language model and Wikipedia index were unavailable.',
+    llm_endpoint_unconfigured: 'The language model was unavailable.',
+    knowledge_db_unconfigured: 'The Wikipedia index was unavailable.',
+    stage_u_unavailable: 'Term resolution did not finish.',
+}
+const stageReason = (reason) => stageReasons[reason] ?? display(reason)
 const activeStatuses = ['requested', 'running']
 const resultStatuses = ['done', 'partial']
 const visibleRun = (value) => (resultStatuses.includes(value.status) ? value : { ...value, result: null })
@@ -43,7 +50,23 @@ function SourceQuote({ source }) {
     )
 }
 
-function RequirementEvidence({ requirement, quotes, children }) {
+function KnowledgeReference({ citation }) {
+    if (!citation?.title) return null
+    return (
+        <p className={styles.hint}>
+            Wikipedia reference ·{' '}
+            {Number.isSafeInteger(citation.revision) && citation.revision > 0 ? (
+                <a href={`https://en.wikipedia.org/w/index.php?oldid=${citation.revision}`} target="_blank" rel="noreferrer">
+                    {citation.title}
+                </a>
+            ) : (
+                citation.title
+            )}
+        </p>
+    )
+}
+
+function RequirementEvidence({ requirement, quotes, skillEvidence, children }) {
     return (
         <details className={styles.disclosure}>
             <summary>
@@ -52,12 +75,22 @@ function RequirementEvidence({ requirement, quotes, children }) {
             {(requirement.source_mentions || []).map((quote, index) => (
                 <SourceQuote key={index} source={quote} />
             ))}
-            {quotes.map((item) => (
-                <div key={item.evidence_id}>
-                    <small className={styles.hint}>{origins[item.origin]}</small>
-                    <SourceQuote source={item.source} />
-                </div>
-            ))}
+            {quotes.map((item) => {
+                const support = item.supporting_uri && skillEvidence?.get(item.supporting_uri)
+                const reference = item.knowledge_citation ?? (item.origin === 'T_both' ? support?.knowledge_citation : null)
+                return (
+                    <div key={item.evidence_id}>
+                        <small className={styles.hint}>{origins[item.origin]}</small>
+                        <SourceQuote source={item.source} />
+                        {item.origin === 'T_both' && support?.origin === 'U' && (
+                            <p className={styles.hint}>
+                                Term used for this transfer · <q>{support.source.quote}</q>
+                            </p>
+                        )}
+                        <KnowledgeReference citation={reference} />
+                    </div>
+                )
+            })}
             {quotes.length === 0 && <p className={styles.hint}>No supporting excerpt supplied.</p>}
         </details>
     )
@@ -81,6 +114,12 @@ function ScreeningResult({ result, partial }) {
     const contributions = Array.isArray(result.contributions) ? result.contributions : []
     const creditsByRequirement = new Map(contributions.map((item) => [item.requirement_uri, item.credits]))
     const labels = new Map(requirements.map(({ uri, label }) => [uri, label]))
+    const resolvedTerms = evidence.filter((item) => item.origin === 'U' && item.status === 'accepted' && item.source?.quote)
+    const directSkills = new Set(evidence.filter((item) => item.origin === 'B' && item.status === 'accepted').map((item) => item.uri))
+    const resolvedBySkill = new Map()
+    for (const item of resolvedTerms) {
+        if (!directSkills.has(item.uri) && !resolvedBySkill.has(item.uri)) resolvedBySkill.set(item.uri, item)
+    }
     const readyConfigs = configs.map(([key]) => key).filter((key) => result.configurations?.[key]?.status === 'ready')
     const directOnly = partial && readyConfigs.length === 1 && readyConfigs[0] === 'B'
     const credited = evidence.filter(
@@ -109,7 +148,13 @@ function ScreeningResult({ result, partial }) {
         .sort((a, b) => Number(b.combinedOnly) - Number(a.combinedOnly) || b.gain - a.gain)
     return (
         <div className={styles.result}>
-            <h4>{partial ? 'Saved screening result · Partial' : 'Saved screening result'}</h4>
+            <h4>
+                {directOnly
+                    ? 'Saved screening result · Direct matching only'
+                    : partial
+                      ? 'Saved screening result · Partial'
+                      : 'Saved screening result'}
+            </h4>
             <p>
                 {result.execution_mode === 'live'
                     ? 'Recorded from a live run.'
@@ -157,14 +202,16 @@ function ScreeningResult({ result, partial }) {
             </div>
             <p className={styles.hint}>B = direct matching · U = term resolution · T = transfer inference</p>
             {partial && (
-                <p className={styles.hint}>Coverage is shown for configurations that could run. A dash indicates missing coverage.</p>
+                <p className={styles.hint}>
+                    {result.stages?.U?.status === 'unavailable' && result.stages.U.reason && `${stageReason(result.stages.U.reason)} `}A
+                    dash means that configuration produced no score.
+                </p>
             )}
             {directOnly && requirements.length > 0 && (
                 <>
                     <h4>What counted in this run</h4>
                     <p>
-                        {directMatches.length} of {requirements.length} requirements received direct credit. The other configurations needed
-                        stages that were unavailable for this run.
+                        {directMatches.length} of {requirements.length} requirements received direct credit.
                     </p>
                     {directMatches.map((requirement) => (
                         <RequirementEvidence
@@ -184,12 +231,35 @@ function ScreeningResult({ result, partial }) {
                         Expand a requirement to compare the job and résumé excerpts. Review each skill mapping for fit.
                     </p>
                     {gains.map(({ requirement, gain, combinedOnly, quotes }) => (
-                        <RequirementEvidence key={requirement.uri} requirement={requirement} quotes={quotes}>
+                        <RequirementEvidence
+                            key={requirement.uri}
+                            requirement={requirement}
+                            quotes={quotes}
+                            skillEvidence={resolvedBySkill}
+                        >
                             +{creditNumber.format(gain)} credit
                             {combinedOnly && ' · Highest credit with both stages'}
                         </RequirementEvidence>
                     ))}
                 </>
+            )}
+            {resolvedTerms.length > 0 && (
+                <details className={styles.disclosure}>
+                    <summary>Term explanations ({resolvedTerms.length})</summary>
+                    <p className={styles.hint}>
+                        These terms were linked to skills in ESCO, the skills taxonomy. A linked term earns coverage only if it supports a
+                        job requirement.
+                    </p>
+                    {resolvedTerms.map((item) => (
+                        <div className={styles.evidence} key={item.evidence_id}>
+                            <strong>{item.source.quote}</strong>
+                            {labels.has(item.uri) && ` · ${labels.get(item.uri)}`}
+                            {item.relation === 'alias' && ' · Recognized alias'}
+                            {item.relation === 'version' && ' · Recognized version of a skill'}
+                            <KnowledgeReference citation={item.knowledge_citation} />
+                        </div>
+                    ))}
+                </details>
             )}
             <details className={styles.disclosure}>
                 <summary>Full screening audit</summary>
@@ -198,7 +268,7 @@ function ScreeningResult({ result, partial }) {
                     {['B', 'U', 'T_base', 'T_both'].map((key) => (
                         <li key={key}>
                             <strong>{key.replaceAll('_', ' ')}:</strong> {display(result.stages?.[key]?.status)}
-                            {result.stages?.[key]?.reason ? ` — ${result.stages[key].reason}` : ''}
+                            {result.stages?.[key]?.reason ? ` — ${stageReason(result.stages[key].reason)}` : ''}
                         </li>
                     ))}
                 </ul>
