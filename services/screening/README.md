@@ -38,5 +38,12 @@ Open http://localhost:5173 and sign in as the candidate or the employer. Stop wi
 
 ```bash
 uv run ruff check .
-uv run pytest
+uv run pytest                     # everything, including the tests that load the models
+uv run pytest -m "not models"     # without the models
 ```
+
+`tests/test_parity.py` checks the port against the screening study on a fixture of 50 TalentCLEF pairs taken from
+its calibration run: scores rebuilt from the stored records equal the stored scores exactly; agent T prompts
+rebuilt by this code are exactly the ones the study sent, and their logged replies give the stored records; and
+re-extracting the fixture texts on a CPU gives the study's spans within a similarity difference of 1e-4. The
+fixture is rebuilt, byte for byte, with `uv run python tools/build_fixture.py <calibration run dir>`.
