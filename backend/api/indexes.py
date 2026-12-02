@@ -46,4 +46,27 @@ INDEXES = {
         ),
         IndexModel([("user_id", 1), ("sha256", 1)], name="user_sha"),
     ],
+    # Screening service queue (services/screening); the worker creates the same indexes.
+    "tasks": [
+        IndexModel([("kind", 1), ("key", 1)], unique=True, name="kind_1_key_1"),
+        IndexModel(
+            [
+                ("kind", 1),
+                ("status", 1),
+                ("pipeline_version", 1),
+                ("priority", 1),
+                ("run_after", 1),
+            ],
+            name="kind_1_status_1_pipeline_version_1_priority_1_run_after_1",
+        ),
+        IndexModel([("user_id", 1), ("status", 1)], name="user_id_1_status_1"),
+        IndexModel([("resume_id", 1), ("status", 1)], name="resume_id_1_status_1"),
+        IndexModel(
+            [("updated_at", 1)],
+            expireAfterSeconds=_TTL_30_DAYS,
+            partialFilterExpression={"status": {"$in": ["done", "cancelled"]}},
+            name="updated_at_1",
+        ),
+    ],
+    "pipeline_versions": [IndexModel([("version", 1)], unique=True, name="version_1")],
 }

@@ -1,6 +1,7 @@
 services:
   mongo:
-    image: mongo:8.0
+    # A single-node replica set with Atlas Search: transactions (used by the screening queue) and $search.
+    image: mongodb/mongodb-atlas-local:8.0.38-20261124T121746Z@sha256:7320595f400f078dd2535732e4e046b5a32d84fdc66cd483e210e6fc02aeddaa
     container_name: careers-mongo
     environment:
       # Lets MongoDB 8.0 start on Linux kernels 6.19 to 7.0.13 (SERVER-121912); harmless elsewhere.
@@ -9,11 +10,8 @@ services:
       - "27017:27017"
     volumes:
       - mongo-data:/data/db
-    healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+    # The image has its own health check. Connect with directConnection=true, for example
+    # mongodb://localhost:27017/?directConnection=true
 
 volumes:
   mongo-data:

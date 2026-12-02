@@ -115,16 +115,25 @@ class ResumesView(APIView):
             "created_at": utcnow(),
             "deleted_at": None,
         }
-        try:
-            resumes_repo.insert(doc)
-        except Exception:
-            storage.delete(key)
-            raise
+        if settings.SCREENING_ENABLED:
+            # The screening worker extracts the text; the resume and its task are written together.
+            try:
+                resumes_repo.insert_with_extraction_task(doc)
+            except Exception:
+                storage.delete(key)
+                raise
+            status = "pending"
+        else:
+            try:
+                resumes_repo.insert(doc)
+            except Exception:
+                storage.delete(key)
+                raise
 
-        # Step 7: extract text (never raises to the view).
-        text, status = extract_text(data, file_type)
-        resumes_repo.update_text(rid, text, status, len(text))
-        doc["text_status"] = status
+            # Step 7: extract text (never raises to the view).
+            text, status = extract_text(data, file_type)
+            resumes_repo.update_text(rid, text, status, len(text))
+            doc["text_status"] = status
 
         # Step 8: event.
         emit_event(

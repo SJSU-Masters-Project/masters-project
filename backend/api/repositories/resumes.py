@@ -2,6 +2,7 @@
 
 from bson import ObjectId
 
+from api import task_queue
 from api.ids import parse_object_id
 from api.mongo import get_database
 from api.timeutils import utcnow
@@ -33,6 +34,26 @@ def at_limit(user_id) -> bool:
 
 def insert(doc: dict) -> dict:
     _col().insert_one(doc)
+    return doc
+
+
+def insert_with_extraction_task(doc: dict) -> dict:
+    """Insert the resume and queue its screening extraction in one transaction."""
+    db = get_database()
+
+    def txn(session):
+        db.resumes.insert_one(doc, session=session)
+        task_queue.enqueue(
+            db,
+            "resume.extract",
+            str(doc["_id"]),
+            session=session,
+            user_id=doc["user_id"],
+            resume_id=doc["_id"],
+        )
+
+    with db.client.start_session() as session:
+        session.with_transaction(txn)
     return doc
 
 

@@ -2,7 +2,7 @@
 
 SCREENING_ENV      local | test | staging | production (default local)
 MONGODB_URI        connection string (default: the local replica set on port 27017)
-MONGODB_DATABASE   database name (default careers_portal, as the careers API)
+MONGODB_DATABASE   database name (default career_portal, as the careers API)
 """
 import os
 
@@ -25,4 +25,4 @@ def is_development():
 def database(name=None):
     uri = os.environ.get("MONGODB_URI", "mongodb://localhost:27017/?directConnection=true")
     client = MongoClient(uri, serverSelectionTimeoutMS=3000, tz_aware=True)
-    return client[name or os.environ.get("MONGODB_DATABASE", "careers_portal")]
+    return client[name or os.environ.get("MONGODB_DATABASE", "career_portal")]
