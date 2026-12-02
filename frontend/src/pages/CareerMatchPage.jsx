@@ -8,6 +8,7 @@ import { EMPLOYMENT_TYPES, WORK_MODES, employmentLabel, workModeLabel } from '..
 import { Link, navigate } from '../router'
 import { useSession } from '../session'
 import { Dialog, EmptyState, ErrorState, LoginRequired, Page, PageHeader, Pill, Toast } from '../ui'
+import ScreeningPanel from '../screening/ScreeningPanel'
 import styles from './CareerMatch.module.css'
 
 const PAGE_SIZE = 20
@@ -777,6 +778,7 @@ function CareerMatchContent({ session, experimentalGnnEnabled }) {
                 ) : (
                     <p role="status">Loading explanation…</p>
                 )}
+                {fit && user?.id && <ScreeningPanel jobId={fit.id} candidateId={user.id} />}
             </Dialog>
             <Toast toast={toast} onClose={closeToast} />
         </Page>

@@ -1,0 +1,238 @@
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import ScreeningPanel from './ScreeningPanel'
+
+const mock = vi.hoisted(() => ({ api: vi.fn() }))
+vi.mock('../api', () => ({ api: mock.api }))
+const capabilities = {
+    worker_status: 'partial',
+    stages: { B: { status: 'ready' }, U: { status: 'unavailable', reason: 'Resolver unavailable' }, T: { status: 'ready' } },
+}
+const source = (quote) => ({ source_kind: 'resume', source_id: 'resume-1', text_sha256: 'hash', quote, start: 0, end: quote.length })
+// Synthetic UI fixture: values are not model results or qualifications.
+const result = {
+    execution_mode: 'live',
+    method: 'weighted_requirement_coverage',
+    threshold: 0.25,
+    configurations: {
+        B: { status: 'ready', score: 0.25, advances: true },
+        BU: { status: 'unavailable', score: null, advances: null },
+        BT: { status: 'unscorable', score: null, advances: null },
+        BTU: { status: 'ready', score: 0.5, advances: true },
+    },
+    stages: {
+        B: { status: 'ready' },
+        U: { status: 'unavailable', reason: 'Resolver unavailable' },
+        T_base: { status: 'not_needed' },
+        T_both: { status: 'ready' },
+    },
+    requirements: [{ uri: 'skill:python', label: 'Python', weight: 1, source_mentions: [] }],
+    contributions: [{ requirement_uri: 'skill:python', requirement_weight: 1, credits: { B: 1, BU: null, BT: null, BTU: 1 } }],
+    evidence: [
+        { evidence_id: '1', origin: 'B', status: 'accepted', uri: 'skill:python', credit: 1, source: source('direct quote') },
+        { evidence_id: '2', origin: 'U', status: 'accepted', uri: 'skill:python', credit: 1, source: source('resolved quote') },
+        { evidence_id: '3', origin: 'T_base', status: 'accepted', uri: 'skill:python', credit: 0.5, source: source('inferred quote') },
+        {
+            evidence_id: '4',
+            origin: 'T_both',
+            status: 'rejected_quote',
+            uri: 'skill:python',
+            credit: 0,
+            source: source('unverified forbidden text'),
+        },
+    ],
+    limitations: ['Model inference is experimental.'],
+}
+const run = (status, overrides = {}) => ({
+    run_id: 'run-1',
+    candidate_id: 'candidate-1',
+    job_id: 'job-1',
+    execution_mode: 'live',
+    status,
+    result: null,
+    ...overrides,
+})
+const deferred = () => {
+    let resolve
+    const promise = new Promise((r) => {
+        resolve = r
+    })
+    return { promise, resolve }
+}
+let container, root
+const flush = async () => {
+    await act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+        await Promise.resolve()
+    })
+}
+const click = async (label) => {
+    const b = [...container.querySelectorAll('button')].find((el) => el.textContent.includes(label))
+    expect(b).toBeTruthy()
+    await act(async () => b.click())
+    await flush()
+}
+const mount = async (job = 'job-1') => {
+    await act(async () => root.render(<ScreeningPanel jobId={job} candidateId="candidate-1" />))
+    await flush()
+}
+
+beforeEach(() => {
+    vi.useFakeTimers()
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+    mock.api.mockReset()
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+})
+afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+    vi.useRealTimers()
+})
+
+describe('candidate screening (synthetic fixtures)', () => {
+    it('posts the selected job, polls the requested run, and labels partial results and origins', async () => {
+        let status = 'running'
+        mock.api.mockImplementation((path) => {
+            if (path === '/me/screening-capabilities') return Promise.resolve(capabilities)
+            if (path === '/me/screening-runs') return Promise.resolve(run('requested'))
+            if (path === '/me/screening-runs/run-1')
+                return Promise.resolve(run(status, status === 'partial' ? { result } : { progress: { stage: 'U' } }))
+            throw Error(path)
+        })
+        await mount()
+        expect(container.textContent).toContain('Resolver unavailable')
+        await click('Run screening')
+        expect(mock.api).toHaveBeenCalledWith('/me/screening-runs', { method: 'POST', body: { job_id: 'job-1' } })
+        await act(async () => vi.advanceTimersByTimeAsync(0))
+        expect(container.textContent).toContain('running')
+        status = 'partial'
+        await act(async () => vi.advanceTimersByTimeAsync(5000))
+        await flush()
+        for (const text of [
+            'Partial',
+            'live',
+            '0.25',
+            'B+U',
+            'unavailable',
+            'unscorable',
+            'direct quote',
+            'resolved quote',
+            'inferred quote',
+            'semantic support',
+            'Model inference is experimental.',
+        ])
+            expect(container.textContent).toContain(text)
+        expect(container.textContent).not.toContain('unverified forbidden text')
+        expect(container.textContent).not.toContain('25%')
+    })
+
+    it('clears a selected pair and ignores a late response when switching jobs', async () => {
+        const late = deferred()
+        mock.api.mockImplementation((path) =>
+            path === '/me/screening-capabilities'
+                ? Promise.resolve(capabilities)
+                : path === '/me/screening-runs'
+                  ? Promise.resolve(run('requested'))
+                  : late.promise
+        )
+        await mount()
+        await click('Run screening')
+        await act(async () => vi.advanceTimersByTimeAsync(0))
+        await mount('job-2')
+        await act(async () => late.resolve(run('done', { result })))
+        expect(container.textContent).not.toContain('direct quote')
+        expect(container.textContent).not.toContain('0.5000')
+    })
+
+    it('resumes a duplicate run, clears stale results, and never overlaps polls', async () => {
+        const pending = deferred()
+        let polls = 0
+        mock.api.mockImplementation((path) => {
+            if (path === '/me/screening-capabilities') return Promise.resolve(capabilities)
+            if (path === '/me/screening-runs')
+                return Promise.reject({ status: 409, code: 'screening_run_in_progress', details: { run_id: 'run-1' } })
+            polls += 1
+            return pending.promise
+        })
+        await mount()
+        await click('Run screening')
+        await act(async () => vi.advanceTimersByTimeAsync(15000))
+        expect(polls).toBe(1)
+        await act(async () => pending.resolve(run('stale')))
+        expect(container.textContent).toContain('stale')
+        expect(container.textContent).not.toContain('direct quote')
+    })
+
+    it('shows unavailable capabilities and failed runs, then allows retry', async () => {
+        let attempts = 0
+        mock.api.mockImplementation((path) => {
+            if (path === '/me/screening-capabilities') return Promise.reject({ message: 'Capabilities unavailable' })
+            if (path === '/me/screening-runs') {
+                attempts += 1
+                return attempts === 1
+                    ? Promise.reject({ status: 403, message: 'Candidate access required' })
+                    : Promise.resolve(run('requested'))
+            }
+            return Promise.resolve(run('failed', { error: { message: 'Worker unavailable' } }))
+        })
+        await mount()
+        expect(container.textContent).toContain('Capabilities unavailable')
+        await click('Run screening')
+        expect(container.textContent).toContain('Candidate access required')
+        await click('Retry screening')
+        await act(async () => vi.advanceTimersByTimeAsync(0))
+        expect(container.textContent).toContain('Worker unavailable')
+    })
+})
+
+it('hides completed evidence as soon as the server reports stale', async () => {
+    let status = 'done'
+    mock.api.mockImplementation((path) => {
+        if (path === '/me/screening-capabilities') return Promise.resolve(capabilities)
+        if (path === '/me/screening-runs') return Promise.resolve(run('requested'))
+        return Promise.resolve(run(status, status === 'done' ? { result } : { result }))
+    })
+    await mount()
+    await click('Run screening')
+    await act(async () => vi.advanceTimersByTimeAsync(0))
+    expect(container.textContent).toContain('direct quote')
+    status = 'stale'
+    await act(async () => vi.advanceTimersByTimeAsync(5000))
+    expect(container.textContent).toContain('stale')
+    expect(container.textContent).not.toContain('direct quote')
+})
+
+it('rejects wrong-pair responses and explicitly labels a frozen replay', async () => {
+    let wrong = true
+    const frozen = { ...result, execution_mode: 'frozen' }
+    mock.api.mockImplementation((path) => {
+        if (path === '/me/screening-capabilities') return Promise.resolve(capabilities)
+        if (path === '/me/screening-runs') return Promise.resolve(run('requested'))
+        return Promise.resolve(wrong ? run('done', { job_id: 'other', result }) : run('done', { execution_mode: 'frozen', result: frozen }))
+    })
+    await mount()
+    await click('Run screening')
+    await act(async () => vi.advanceTimersByTimeAsync(0))
+    expect(container.textContent).toContain('does not match this candidate and job')
+    expect(container.textContent).not.toContain('direct quote')
+    wrong = false
+    await click('Retry status')
+    await act(async () => vi.advanceTimersByTimeAsync(0))
+    expect(container.textContent).toContain('Frozen replay (historical, not fresh inference)')
+})
+
+it('does not expose a late request response after changing candidate or job', async () => {
+    const late = deferred()
+    mock.api.mockImplementation((path) => (path === '/me/screening-capabilities' ? Promise.resolve(capabilities) : late.promise))
+    await mount()
+    await click('Run screening')
+    await mount('job-2')
+    await act(async () => late.resolve(run('requested')))
+    await act(async () => vi.advanceTimersByTimeAsync(5000))
+    expect(container.textContent).not.toContain('Run status: requested')
+    expect(mock.api.mock.calls.filter(([path]) => path === '/me/screening-runs/run-1')).toHaveLength(0)
+})

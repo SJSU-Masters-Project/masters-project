@@ -1,0 +1,86 @@
+.panel {
+    margin-top: 1.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--color-border);
+}
+.panel h3 {
+    margin: 0 0 0.5rem;
+    font-size: 1.05rem;
+}
+.panel h4 {
+    margin: 1rem 0 0.35rem;
+    font-size: 0.9rem;
+}
+.panel p {
+    margin: 0.55rem 0;
+}
+.hint {
+    color: var(--color-text-muted);
+    font-size: 0.83rem;
+}
+.capability {
+    margin: 1rem 0;
+    padding: 0.75rem;
+    border-radius: 8px;
+    background: var(--color-surface-2);
+    font-size: 0.85rem;
+}
+.stages {
+    margin: 0.4rem 0;
+    padding-left: 1.2rem;
+}
+.link {
+    padding: 0;
+    border: 0;
+    color: var(--color-primary);
+    background: none;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+.result {
+    margin-top: 0.75rem;
+}
+.tableWrap {
+    overflow-x: auto;
+}
+.table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+    text-align: left;
+}
+.table caption {
+    font-weight: 700;
+    text-align: left;
+    margin-bottom: 0.4rem;
+}
+.table th,
+.table td {
+    padding: 0.5rem;
+    border-bottom: 1px solid var(--color-border);
+}
+.requirement,
+.evidence {
+    padding: 0.65rem 0;
+    border-bottom: 1px solid var(--color-border);
+    overflow-wrap: anywhere;
+}
+.credits {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+    font-size: 0.8rem;
+}
+.quote {
+    margin: 0.45rem 0;
+    padding-left: 0.7rem;
+    border-left: 3px solid var(--color-border);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.quote span {
+    display: block;
+    color: var(--color-text-muted);
+    font-size: 0.78rem;
+}
