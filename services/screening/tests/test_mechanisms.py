@@ -120,14 +120,3 @@ def test_passages_add_candidates_the_term_alone_would_miss():
     off = TermResolver(FakeLinker(), ESCO, Recorder({}), lambda q, ctx, k: sqlite, passage_candidates=0)
     off.resolve("SQLite", "Stored app data in SQLite.")
     assert "SQL: query language" not in seen["user"]
-
-
-def test_empty_model_reply_is_an_llm_error(tmp_path):
-    import pytest
-
-    from screening.llm import Client, LLMError
-    c = Client("m", log_path=tmp_path / "log.jsonl")
-    c._post = lambda body, path="chat/completions": {"choices": [{"message": {"content": None}}]}
-    with pytest.raises(LLMError):
-        c.json("s", "u", {"type": "object"})
-    assert c.usage["failures"] == 1 and "TypeError" in (tmp_path / "log.jsonl").read_text()

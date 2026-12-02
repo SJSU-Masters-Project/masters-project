@@ -1,0 +1,353 @@
+{
+ "expected_documents": 7173676,
+ "prefix": "enwiki/data/",
+ "repo": "wikimedia/structured-wikipedia",
+ "revision": "417c267bb457fa645c22eb3b5c77764963194c70",
+ "rows": 7586994,
+ "shards": {
+  "enwiki_namespace_0_0.parquet": {
+   "rows": 176920,
+   "sha256": "3d8c21a8d0efaa226cf174a92292b61730b4228e65e654257e9498ba8bf7d727"
+  },
+  "enwiki_namespace_0_1.parquet": {
+   "rows": 255557,
+   "sha256": "d810cc3435e6357c40587aa4f0a7214102af22ec2dfddddb150993256a9d5f60"
+  },
+  "enwiki_namespace_0_10.parquet": {
+   "rows": 120273,
+   "sha256": "c1bca4986fdb51d442974cbdf9cbac02faf5910e4d2dafaf044a1ffd57593e6a"
+  },
+  "enwiki_namespace_0_11.parquet": {
+   "rows": 114618,
+   "sha256": "ccbf20724360e506d78ac7232dac85f96bbf92e8b9d36976caf6358319bec954"
+  },
+  "enwiki_namespace_0_12.parquet": {
+   "rows": 108894,
+   "sha256": "9b14cf5580a0b56e7f265344fde55202c3694f3e3c5e30bfa8a6bb24c0495ab1"
+  },
+  "enwiki_namespace_0_13.parquet": {
+   "rows": 103933,
+   "sha256": "b9a2f4601de045ef97e6344878bf362552b032ca429027c2a9a578e847758d57"
+  },
+  "enwiki_namespace_0_14.parquet": {
+   "rows": 98189,
+   "sha256": "2d88b8b6d6cc4610c0593a6cc33527b645823213283be7fd6cc7259fdb607959"
+  },
+  "enwiki_namespace_0_15.parquet": {
+   "rows": 98326,
+   "sha256": "3341ab7c594cfb438fa1b7f6008426da840b8c512aaa8159f063415bdaa0b1cd"
+  },
+  "enwiki_namespace_0_16.parquet": {
+   "rows": 93596,
+   "sha256": "3313056c630f52c6b5d1c87fba23b9436d4c96cc2fb691c327e35a922ea357f0"
+  },
+  "enwiki_namespace_0_17.parquet": {
+   "rows": 92621,
+   "sha256": "43e4a6e127eff5e47a5d51abcbc72cb4e3d4159f8c4e97bb724c4a7a5ffd8e77"
+  },
+  "enwiki_namespace_0_18.parquet": {
+   "rows": 92896,
+   "sha256": "387c3bf04cc188156156f64388ab3c76d244aa54c3861cb19df00ce0acc48a81"
+  },
+  "enwiki_namespace_0_19.parquet": {
+   "rows": 94450,
+   "sha256": "45162ce3a033e4e154557d974843f2e8ba5512c72b3590335ac499c349758606"
+  },
+  "enwiki_namespace_0_2.parquet": {
+   "rows": 255918,
+   "sha256": "75976a1c28e0a7e4d0f8135c6a4df9e9fcfe3a233e3e1f35bac14383d136fcd6"
+  },
+  "enwiki_namespace_0_20.parquet": {
+   "rows": 135698,
+   "sha256": "b391e03fa78bfc5311933a8cbd299cc4a7dabc9682e6e9337cb3237ab66898cc"
+  },
+  "enwiki_namespace_0_21.parquet": {
+   "rows": 198072,
+   "sha256": "5f08857bd5968c0627db7253378262053a96841b9afb78b88998ec7c1d3b7537"
+  },
+  "enwiki_namespace_0_22.parquet": {
+   "rows": 164411,
+   "sha256": "3084ef078229bf753b1b74aed066b30fced6624c4e24f0c896baceea825463a0"
+  },
+  "enwiki_namespace_0_23.parquet": {
+   "rows": 144606,
+   "sha256": "4e70075451b1b16de79b854fd8bfa7f3e7ef0b6a65454fcf1131db78dbade5b8"
+  },
+  "enwiki_namespace_0_24.parquet": {
+   "rows": 133591,
+   "sha256": "5e00b1c75831810c72ac66227557b4e711f1ece8d5ef7a4ef3ceb9bd06e994f9"
+  },
+  "enwiki_namespace_0_25.parquet": {
+   "rows": 130066,
+   "sha256": "b6cbeefd0aed9ed55490f153bba76eb330c320cc5b496e3440d82e6792aabede"
+  },
+  "enwiki_namespace_0_26.parquet": {
+   "rows": 121659,
+   "sha256": "4ccec1ec3bd565fa18b251543e169ae2c34c3eddff0c98232cc81424c1d07e93"
+  },
+  "enwiki_namespace_0_27.parquet": {
+   "rows": 116666,
+   "sha256": "8c324570db791e3c386975aeaa69431f67e5a6bbc425972a45ebef29e5d1a0c7"
+  },
+  "enwiki_namespace_0_28.parquet": {
+   "rows": 118115,
+   "sha256": "96c2652158a22e81c87419ac7886df30ce9d0656deb4a54760724a273a39c2b1"
+  },
+  "enwiki_namespace_0_29.parquet": {
+   "rows": 105725,
+   "sha256": "525684133926995b5bc2790a019d7b8943e1f1dcfcd709d27f0f45871991bc27"
+  },
+  "enwiki_namespace_0_3.parquet": {
+   "rows": 235642,
+   "sha256": "07cb3d1cb20f750bf8e98315f8f4d15d4676500d2938a61c2879b85dc91108b2"
+  },
+  "enwiki_namespace_0_30.parquet": {
+   "rows": 98612,
+   "sha256": "eba012c146f299b6a77b4ae114d78c545ed4bcedaa2d49f767c8c9f4b18412c1"
+  },
+  "enwiki_namespace_0_31.parquet": {
+   "rows": 92070,
+   "sha256": "3b2ee45625ec331f38b100856f3bb1fa9d4ed60ddbecd758e4f7af216b0893c1"
+  },
+  "enwiki_namespace_0_32.parquet": {
+   "rows": 96644,
+   "sha256": "d1db55cda5bf2db497e428cffd595b449a4b6b843fa824fddd0d2acce392dd17"
+  },
+  "enwiki_namespace_0_33.parquet": {
+   "rows": 91381,
+   "sha256": "ca499ef1e3cacd9f16200d1f34293179bd64f1577a52ac5db8651550e350d40b"
+  },
+  "enwiki_namespace_0_34.parquet": {
+   "rows": 89334,
+   "sha256": "af9f1fd2ddafc7beee3335a36b42801fb3335b61df5d1dbc61fe59e4f84760fc"
+  },
+  "enwiki_namespace_0_35.parquet": {
+   "rows": 89715,
+   "sha256": "2c4a48218f30e4394c40aacb41e6a98169125944574dc2da43084498f23569d2"
+  },
+  "enwiki_namespace_0_36.parquet": {
+   "rows": 86855,
+   "sha256": "af1fdafad9aba87b0051a589317fada7378f6451ca120481aed06669434ff4d6"
+  },
+  "enwiki_namespace_0_37.parquet": {
+   "rows": 85996,
+   "sha256": "30ff5263ca752d0699bdb817723424474f49e73dd513a4c49526001fa7d8f4cc"
+  },
+  "enwiki_namespace_0_38.parquet": {
+   "rows": 102721,
+   "sha256": "fb4728954a42598cc4e0bf666f44c094cd98a641fa81f181433e7890253f69ed"
+  },
+  "enwiki_namespace_0_39.parquet": {
+   "rows": 118374,
+   "sha256": "627304850e20305e250ff23f31ed9aa98981a6c8f0bd267cc5abb5bec28877dc"
+  },
+  "enwiki_namespace_0_4.parquet": {
+   "rows": 183112,
+   "sha256": "7805da57dae00596ec2c0ac55672ded4ee9814f634c575e758a75c3f79fc6681"
+  },
+  "enwiki_namespace_0_40.parquet": {
+   "rows": 108505,
+   "sha256": "7fbebf135cfef2967bd407623e2572e0c7a5aa5b0758991ba44aa9a27225a497"
+  },
+  "enwiki_namespace_0_41.parquet": {
+   "rows": 95210,
+   "sha256": "17e21d9eff2a253a3f830fbcef829157ac5d2ecedbe7848c5fd0748d907c99b4"
+  },
+  "enwiki_namespace_0_42.parquet": {
+   "rows": 90719,
+   "sha256": "56629badfb2106fed33675cf24f70974323237d723f96ed82ce8b84d0cd9d71f"
+  },
+  "enwiki_namespace_0_43.parquet": {
+   "rows": 86606,
+   "sha256": "8ca3108347b4205c79209e77fad4556bfb567dae7234feb9c3aeb7b564357a0e"
+  },
+  "enwiki_namespace_0_44.parquet": {
+   "rows": 83695,
+   "sha256": "cd9a521a47dc15160093a98e60d8ad882ce1007fbae8c40d8cdf367f95744420"
+  },
+  "enwiki_namespace_0_45.parquet": {
+   "rows": 80475,
+   "sha256": "98513b4366c49c44c247ae525e7398a567d4458cb50f5bb32f0a37f6f44aae15"
+  },
+  "enwiki_namespace_0_46.parquet": {
+   "rows": 76608,
+   "sha256": "dcd35ba1a5f87e0d4ef3fae1de7d95012e5009c11c9fe9ca63f2347910b20fdf"
+  },
+  "enwiki_namespace_0_47.parquet": {
+   "rows": 77806,
+   "sha256": "ae8b570e48ee9808cd8e2714ae66df6ce15d6a3486a06835aedc4c56d3c66348"
+  },
+  "enwiki_namespace_0_48.parquet": {
+   "rows": 77060,
+   "sha256": "d4f55a011a7727a52c132d4fe64b0ae2f43d5534e7ef9e8ab60de2d2d3f71481"
+  },
+  "enwiki_namespace_0_49.parquet": {
+   "rows": 76105,
+   "sha256": "e8be58971e60855f3b40a126a915118259cd246c16f26c030d311fe83c3ec7bf"
+  },
+  "enwiki_namespace_0_5.parquet": {
+   "rows": 166042,
+   "sha256": "6df9b60e71d25c2462f7bb8a45898888fc04796cc6ca835fc4865283698a3842"
+  },
+  "enwiki_namespace_0_50.parquet": {
+   "rows": 72389,
+   "sha256": "34ce27fdb91df4fa66a8b142b904a72bac6107b76f680f047dc6cc4d8531ddd5"
+  },
+  "enwiki_namespace_0_51.parquet": {
+   "rows": 70277,
+   "sha256": "fec6021e9fa019b679f3fb876ba3319a7fe53498bbaff96c0d7a8c4cff9339f1"
+  },
+  "enwiki_namespace_0_52.parquet": {
+   "rows": 71530,
+   "sha256": "4901ee394980f2ca6a1dbad45d435871479632ef1055e16781bace51d0629452"
+  },
+  "enwiki_namespace_0_53.parquet": {
+   "rows": 69655,
+   "sha256": "db22830913a9b9989a33b28a73ba8b53bdb5c2c662c8fbbbe1385172cdb0ba2e"
+  },
+  "enwiki_namespace_0_54.parquet": {
+   "rows": 67675,
+   "sha256": "68343ac9ab35b4ecf8478c3faaabe8a5db2a0660e560f6804d147b3537c46d95"
+  },
+  "enwiki_namespace_0_55.parquet": {
+   "rows": 63143,
+   "sha256": "95f4f38a7bb6939b632eaf0de2542722b48ac090aaeec1f6d0d9058e599d67cf"
+  },
+  "enwiki_namespace_0_56.parquet": {
+   "rows": 62498,
+   "sha256": "96af32af27725008fff68b3b9f2154e837b6b7bc9ba1792f169d790b87124760"
+  },
+  "enwiki_namespace_0_57.parquet": {
+   "rows": 60948,
+   "sha256": "e5759f2a03946795d6d2c416f200d9f9bb649ca33db8d798514071516922f0da"
+  },
+  "enwiki_namespace_0_58.parquet": {
+   "rows": 57175,
+   "sha256": "2c6c865c31bfc04ac6590f565b743033af3c2082940320d8fa4d4275e33c772e"
+  },
+  "enwiki_namespace_0_59.parquet": {
+   "rows": 56466,
+   "sha256": "7901a8dc3dc1be20468285182faae8c467baae82c6a384e9b1d949b8a7a493f5"
+  },
+  "enwiki_namespace_0_6.parquet": {
+   "rows": 150858,
+   "sha256": "a74bc57f738502b528406883ff9ffdc123f1e20ad25ffa6fe00d8d160d03c2c6"
+  },
+  "enwiki_namespace_0_60.parquet": {
+   "rows": 55838,
+   "sha256": "9c7cc329d3939e4aac913ad9973243bb0747dad8f6adf7f96e8b836cab739de1"
+  },
+  "enwiki_namespace_0_61.parquet": {
+   "rows": 53353,
+   "sha256": "3ede7b15244a06fab5b86bf8454a033f9406a92ad8b79bbc77148d7616603139"
+  },
+  "enwiki_namespace_0_62.parquet": {
+   "rows": 51996,
+   "sha256": "9c3190d5ad63989931bb6ea3018fcc5abba3dcf65a343fd058ac1c7258fd04e1"
+  },
+  "enwiki_namespace_0_63.parquet": {
+   "rows": 48360,
+   "sha256": "e0e6786ffabc2f12156bd911b6b8a0a3b7e76364efbc4f12fb910c39a36935b9"
+  },
+  "enwiki_namespace_0_64.parquet": {
+   "rows": 47402,
+   "sha256": "e4c2729aa23478c1958d41a5462581e2be1a48cda9a4883042ee14cece31b2c2"
+  },
+  "enwiki_namespace_0_65.parquet": {
+   "rows": 43581,
+   "sha256": "304ca96af950444f77f1115b80e836d44f106f90242f2cb8f998786299a21152"
+  },
+  "enwiki_namespace_0_66.parquet": {
+   "rows": 42006,
+   "sha256": "974f904fd8f94c1fee086c38d47fc7bf1583faa62bf7c9041bc86d242039c227"
+  },
+  "enwiki_namespace_0_67.parquet": {
+   "rows": 40798,
+   "sha256": "46580fdfea64ed7bf1675fbeefd8474edda49e7aa6e023c3c0493c663baa0c0a"
+  },
+  "enwiki_namespace_0_68.parquet": {
+   "rows": 38740,
+   "sha256": "bab52f0ec69dc0c5d8fe16420252237b2be526f9ed23d936d053d51197ee492d"
+  },
+  "enwiki_namespace_0_69.parquet": {
+   "rows": 35852,
+   "sha256": "acfaa7ad24963c11162f68e63e78361d566bdbd237ca52d2f519ff45740300f5"
+  },
+  "enwiki_namespace_0_7.parquet": {
+   "rows": 142668,
+   "sha256": "a55526cb5729f7b23885ad3d2bef66bb29f21cfe260aaeedbbdd0134dd4d57b4"
+  },
+  "enwiki_namespace_0_70.parquet": {
+   "rows": 33780,
+   "sha256": "3801e00761c4e7c3eeb76d9e5ebbbcbe7d46bbed8a9cbcc45d921660b6db79d2"
+  },
+  "enwiki_namespace_0_71.parquet": {
+   "rows": 30092,
+   "sha256": "7643377f614b4ddba51723eab524d69707af2fd98c8c411ba9b9656a70866999"
+  },
+  "enwiki_namespace_0_72.parquet": {
+   "rows": 30047,
+   "sha256": "c361a675d9ee8e87de0a78064a0312009709eae5eeee7d2feb86483ced821a11"
+  },
+  "enwiki_namespace_0_73.parquet": {
+   "rows": 29717,
+   "sha256": "7bd7ebdf22d8c6a5b87621b232e361bd3a6ddefc37b748524e4e78f26f32d6c7"
+  },
+  "enwiki_namespace_0_74.parquet": {
+   "rows": 29580,
+   "sha256": "253a60b12d28ad243e480ad2909505f7efd6d74bd049fae3ab0c904a77ebad06"
+  },
+  "enwiki_namespace_0_75.parquet": {
+   "rows": 28721,
+   "sha256": "2c4a47a4577fc6a2a25500f6856b13b33c262fe9a079ba91bfe99add28af7650"
+  },
+  "enwiki_namespace_0_76.parquet": {
+   "rows": 30636,
+   "sha256": "c8958b7d0cc289aea64608eb834594e46541497212bad6f645d7e149d7707228"
+  },
+  "enwiki_namespace_0_77.parquet": {
+   "rows": 29222,
+   "sha256": "af5ff5d22c9c8884b8e810c67b28412c857607746b9d2983396b6c5fbbf06f52"
+  },
+  "enwiki_namespace_0_78.parquet": {
+   "rows": 29853,
+   "sha256": "44520c5ee6c3b76dfebf3caf5eaf01f53e0171131cf89bcce514d7a78bf161c4"
+  },
+  "enwiki_namespace_0_79.parquet": {
+   "rows": 29435,
+   "sha256": "3b3086394095a96c09b50c9e1488fed2052d9b821e6d0f6d8077482e602c2803"
+  },
+  "enwiki_namespace_0_8.parquet": {
+   "rows": 135465,
+   "sha256": "2c22b39a6531d61808d16f53fed0f3b4240f11f83c82966701f465aa3f88f067"
+  },
+  "enwiki_namespace_0_80.parquet": {
+   "rows": 29957,
+   "sha256": "97ce00aa7d0c90d7d2cb2c54268092b9be9aa440109f79a58622d114c73d8c8f"
+  },
+  "enwiki_namespace_0_81.parquet": {
+   "rows": 28438,
+   "sha256": "a3148ffad416ea5d73c17d84c86d33ee1ce0f41e1c08b0f58b44bd9c919d9432"
+  },
+  "enwiki_namespace_0_82.parquet": {
+   "rows": 29947,
+   "sha256": "16dc4d4f5abb2b8c10acdbf8263891f8aa7b371312db0bec0d39439e8578aaac"
+  },
+  "enwiki_namespace_0_83.parquet": {
+   "rows": 29481,
+   "sha256": "1c932e78fa8abac527560e6adeb57abae7360dc7e041fc9aec01d1b5ed4e96e8"
+  },
+  "enwiki_namespace_0_84.parquet": {
+   "rows": 29757,
+   "sha256": "53fe9fbd23b8db268a23ef535eee9fc5c951efab2d28fb22c80b66153c791b8d"
+  },
+  "enwiki_namespace_0_85.parquet": {
+   "rows": 4596,
+   "sha256": "40254d8a87352afb2fe994786730f93db801c10c2e98d2c0c36fd9feba8fa57d"
+  },
+  "enwiki_namespace_0_9.parquet": {
+   "rows": 130975,
+   "sha256": "e2aa2bc8d263fa41c228bd23a9e7697863ceb9748f77cc997045fb737dd5da5a"
+  }
+ }
+}

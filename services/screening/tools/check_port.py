@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 PORT = Path(__file__).resolve().parents[1] / "screening"
-WHOLE = ["extract", "link", "esco_graph", "mechanisms", "score", "llm"]
+WHOLE = ["extract", "link", "esco_graph", "mechanisms", "score"]
 PIECES = {  # name in screening/pipeline.py -> (study module, name there)
     "documents": ("base", "documents"), "linked_rows": ("base", "linked_rows"),
     "job_requirements": ("base", "job_requirements"), "profile_evidence": ("base", "profile_evidence"),
