@@ -40,8 +40,9 @@ def test_validation_error_shape(api):
     # but we can exercise it directly via /api/v1/me? No body validation there.
     # Use the pagination helper indirectly through a bad query on a list route in spec 02.
     # Here we assert the envelope contract via a known validation path.
-    from api.pagination import parse_page_params
     from rest_framework.exceptions import ValidationError
+
+    from api.pagination import parse_page_params
 
     try:
         parse_page_params({"limit": 0})

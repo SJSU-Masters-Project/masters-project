@@ -16,9 +16,10 @@ django.setup()
 @pytest.fixture(scope="session", autouse=True)
 def _test_database():
     """Use a fresh database for the whole session and drop it at the end."""
-    from api.mongo import get_database
     from django.conf import settings
     from django.core.management import call_command
+
+    from api.mongo import get_database
 
     settings.CAREERS_DEV_AUTH = True
     settings.MONGODB_DATABASE = f"careers_test_{uuid4().hex[:8]}"

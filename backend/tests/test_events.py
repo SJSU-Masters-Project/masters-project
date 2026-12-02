@@ -1,6 +1,7 @@
 import pytest
-from api.events import emit_event
 from bson import ObjectId
+
+from api.events import emit_event
 
 
 def test_emit_inserts_one_document(db):

@@ -1,11 +1,12 @@
 from datetime import UTC, datetime
 
 import pytest
+from bson import ObjectId
+from rest_framework.exceptions import NotFound, ValidationError
+
 from api.ids import doc_to_api, parse_object_id
 from api.pagination import parse_page_params
 from api.timeutils import to_iso, utcnow
-from bson import ObjectId
-from rest_framework.exceptions import NotFound, ValidationError
 
 
 def test_parse_object_id_valid():

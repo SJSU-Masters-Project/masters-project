@@ -1,4 +1,5 @@
 import pytest
+
 from tests.conftest import as_user
 
 EMPLOYER = "boss@acme.com"

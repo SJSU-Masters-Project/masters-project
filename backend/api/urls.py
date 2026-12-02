@@ -8,6 +8,7 @@ from api.views import jobs as job_views
 from api.views import me as me_views
 from api.views import profiles as profile_views
 from api.views import resumes as resume_views
+from api.views import screening as screening_views
 
 urlpatterns = [
     # Health at both the legacy and versioned paths.
@@ -16,6 +17,9 @@ urlpatterns = [
     # Identity.
     path("v1/me", me_views.me, name="me"),
     path("v1/me/role", me_views.me_role, name="me-role"),
+    # Screening (services/screening); 404 while SCREENING_ENABLED is off.
+    path("v1/me/skills", screening_views.me_skills, name="me-skills"),
+    path("v1/screening/status", screening_views.screening_status, name="screening-status"),
     # Companies (spec 02).
     path("v1/companies", company_views.companies, name="companies"),
     path("v1/companies/mine", company_views.company_mine, name="company-mine"),

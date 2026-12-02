@@ -1,5 +1,6 @@
-from api.repositories import companies as companies_repo
 from bson import ObjectId
+
+from api.repositories import companies as companies_repo
 
 
 def test_create_and_one_company_rule(db):

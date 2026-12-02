@@ -1,5 +1,6 @@
-from api.repositories import jobs as jobs_repo
 from bson import ObjectId
+
+from api.repositories import jobs as jobs_repo
 
 
 def _company():

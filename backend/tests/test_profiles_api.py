@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
+
 from tests.conftest import as_user
 
 CONTRACTS = Path(__file__).resolve().parent.parent / "contracts"

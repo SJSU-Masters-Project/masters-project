@@ -4,6 +4,7 @@ import time
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
+
 from tests.clerk_fixtures import clerk_env, make_token, make_unsigned_token
 
 
@@ -115,6 +116,7 @@ def test_hs256_token_gives_401(api, db):
 def test_missing_required_claim_gives_401(api, db):
     # A token without exp is missing a required claim.
     import jwt
+
     from tests.clerk_fixtures import _PRIVATE_KEY, ISSUER
 
     now = int(time.time())

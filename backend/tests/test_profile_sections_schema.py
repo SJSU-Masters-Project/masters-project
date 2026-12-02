@@ -3,6 +3,7 @@
 import copy
 
 import pytest
+
 from api.profile_sections import derive_skills, sanitize_sections, schema_errors
 from api.rich_text import sanitize_html
 

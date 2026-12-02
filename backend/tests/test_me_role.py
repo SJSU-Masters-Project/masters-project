@@ -2,6 +2,7 @@
 
 from django.core.management import call_command
 from django.test import override_settings
+
 from tests.clerk_fixtures import clerk_env, make_token
 
 TEST_URLS = "tests.urls_test"

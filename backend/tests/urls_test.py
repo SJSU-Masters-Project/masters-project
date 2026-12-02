@@ -1,10 +1,11 @@
 """Test-only views and URLconf for exercising error handling and permissions."""
 
-from api.permissions import IsAdmin, IsCandidate, IsEmployer, IsEmployerOrAdmin
 from django.urls import include, path
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from api.permissions import IsAdmin, IsCandidate, IsEmployer, IsEmployerOrAdmin
 
 
 class BoomView(APIView):

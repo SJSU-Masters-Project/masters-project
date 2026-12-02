@@ -1,6 +1,7 @@
 import pytest
 from django.test import override_settings
 from rest_framework.test import APIClient
+
 from tests.conftest import as_user
 from tests.resume_fixtures import make_docx_bytes, make_pdf_bytes
 
@@ -79,8 +80,9 @@ def test_resume_limit_409(api, storage_root, db):
     uid = db.users.find_one_and_update  # noqa
     api.get("/api/v1/me")  # ensure user exists
     user = db.users.find_one({"email": CANDIDATE})
-    from api.timeutils import utcnow
     from bson import ObjectId
+
+    from api.timeutils import utcnow
 
     for i in range(10):
         db.resumes.insert_one(

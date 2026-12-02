@@ -1,5 +1,6 @@
-from api.checks import check_dev_auth_not_in_prod, check_secret_key_in_prod
 from django.test import override_settings
+
+from api.checks import check_dev_auth_not_in_prod, check_secret_key_in_prod
 
 
 @override_settings(CAREERS_DEV_AUTH=True, DEBUG=False)

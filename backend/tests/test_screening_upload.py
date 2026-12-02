@@ -4,6 +4,7 @@ from io import BytesIO
 
 import pytest
 from django.conf import settings
+
 from tests.conftest import as_user
 from tests.resume_fixtures import make_pdf_with_text
 

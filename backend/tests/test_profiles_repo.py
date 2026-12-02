@@ -1,5 +1,6 @@
-from api.repositories import profiles as profiles_repo
 from bson import ObjectId
+
+from api.repositories import profiles as profiles_repo
 
 
 def test_upsert_fills_defaults(db):
