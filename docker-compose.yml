@@ -15,5 +15,24 @@ services:
       timeout: 5s
       retries: 5
 
+  matching-worker:
+    profiles: ["worker"]
+    build:
+      context: .
+      dockerfile: services/matching_worker/Dockerfile
+    container_name: careers-matching-worker
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+      MONGODB_DATABASE: ${MONGODB_DATABASE:-careers}
+      MATCHING_POLL_INTERVAL: ${MATCHING_POLL_INTERVAL:-2.0}
+      MATCHING_LOCAL_FILES_ONLY: ${MATCHING_LOCAL_FILES_ONLY:-true}
+      HF_HUB_CACHE: /cache/hf
+    volumes:
+      - hf-cache:/cache/hf
+
 volumes:
   mongo-data:
+  hf-cache:
