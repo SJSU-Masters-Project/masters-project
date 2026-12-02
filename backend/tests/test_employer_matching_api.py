@@ -1,6 +1,12 @@
 """Tests for employer job-scoped matching and strict public-evidence privacy policy."""
 
-from api.matching_contract import DEFAULT_MODEL, build_job_source, build_public_candidate_source
+from api.matching_contract import (
+    DEFAULT_MODEL,
+    SCHEMA_VERSION,
+    build_job_source,
+    build_public_candidate_source,
+    public_candidate_pool_revision,
+)
 from api.timeutils import utcnow
 from bson import ObjectId
 from tests.conftest import as_user
@@ -117,21 +123,93 @@ def test_employer_job_matching_lifecycle_privacy_and_isolation(api, db):
     assert dup.json()["error"]["code"] == "matching_run_in_progress"
     assert dup.json()["error"]["details"]["run_id"] == run_id
 
-    # Execute worker on the job-scoped run with deterministic stub scorer
-    from services.matching_worker.config import WorkerConfig
-    from services.matching_worker.runner import MatchingWorker
-    from services.matching_worker.storage import MatchingStorage
-    from services.matching_worker.tests.test_runner import DeterministicStubScorer
-
+    # Seed completed job-scoped results directly (keeps backend tests decoupled from worker)
+    job_doc = db.jobs.find_one({"_id": ObjectId(job_id)})
+    job_src = build_job_source(job_doc)
     p1 = db.profiles.find_one({"user_id": ObjectId(uid_pub1)})
     p2 = db.profiles.find_one({"user_id": ObjectId(uid_pub2)})
     s1 = build_public_candidate_source(p1)
     s2 = build_public_candidate_source(p2)
-    scorer = DeterministicStubScorer({s1["text"]: 0.85, s2["text"]: 0.30})
-    worker = MatchingWorker(MatchingStorage(db), WorkerConfig(), scorers={DEFAULT_MODEL: scorer})
-    res = worker.process_next_run()
-    assert res["status"] == "done"
-    assert res["result_count"] == 2  # Private candidate MUST NOT be scored
+    pool_rev = public_candidate_pool_revision([p1, p2])
+    now = utcnow()
+    p1_src = s1["sources"][0]
+    py_start = p1_src["text"].index("Python")
+    db.match_scores.insert_many(
+        [
+            {
+                "schema_version": SCHEMA_VERSION,
+                "scope": "job",
+                "run_id": ObjectId(run_id),
+                "candidate_user_id": ObjectId(uid_pub1),
+                "job_id": ObjectId(job_id),
+                "model": DEFAULT_MODEL,
+                "candidate_revision": s1["revision"],
+                "job_revision": job_src["revision"],
+                "score": 0.85,
+                "rank_for_job": 1,
+                "evidence_status": "ready",
+                "created_at": now,
+            },
+            {
+                "schema_version": SCHEMA_VERSION,
+                "scope": "job",
+                "run_id": ObjectId(run_id),
+                "candidate_user_id": ObjectId(uid_pub2),
+                "job_id": ObjectId(job_id),
+                "model": DEFAULT_MODEL,
+                "candidate_revision": s2["revision"],
+                "job_revision": job_src["revision"],
+                "score": 0.30,
+                "rank_for_job": 2,
+                "evidence_status": "no_direct_evidence",
+                "created_at": now,
+            },
+        ]
+    )
+    db.explanations.insert_one(
+        {
+            "schema_version": SCHEMA_VERSION,
+            "scope": "job",
+            "run_id": ObjectId(run_id),
+            "candidate_user_id": ObjectId(uid_pub1),
+            "job_id": ObjectId(job_id),
+            "model": DEFAULT_MODEL,
+            "candidate_revision": s1["revision"],
+            "job_revision": job_src["revision"],
+            "created_at": now,
+            "explanation_status": "ready",
+            "evidence_kind": "document_evidence",
+            "attribution_method": "not_computed",
+            "matched_skills": ["Python"],
+            "not_evidenced_skills": ["Rust"],
+            "evidence": [
+                {
+                    "requirement": "Python",
+                    "skill": "Python",
+                    "status": "matched",
+                    "source_kind": "profile",
+                    "source_id": p1_src["source_id"],
+                    "text_sha256": p1_src["text_sha256"],
+                    "quote": "Python",
+                    "start": py_start,
+                    "end": py_start + len("Python"),
+                }
+            ],
+            "graph_paths": [],
+        }
+    )
+    db.score_runs.update_one(
+        {"_id": ObjectId(run_id)},
+        {
+            "$set": {
+                "status": "done",
+                "candidate_pool_revision": pool_rev,
+                "result_count": 2,
+                "started_at": now,
+                "finished_at": now,
+            }
+        },
+    )
 
     # Ranked matches list returns only the 2 public candidates in rank_for_job order
     matches = api.get(f"/api/v1/jobs/{job_id}/matches")
