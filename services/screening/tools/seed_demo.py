@@ -2,8 +2,9 @@
 same way every time. Refuses to run outside a local or test environment.
 
     SCREENING_ENV=local uv run python tools/seed_demo.py                 # post jobs, upload resumes, apply
-    SCREENING_ENV=local uv run python tools/seed_demo.py --fresh-candidate # clear the main candidate's resumes,
-                                                                            # applications and added skills
+    SCREENING_ENV=local uv run python tools/seed_demo.py --reset           # clear the main candidate's resumes,
+                                                                            # applications and added skills, and
+                                                                            # remove the jobs posted during a demo
     SCREENING_ENV=local uv run python tools/seed_demo.py --apply 36044     # candidates apply to the open job whose
                                                                             # description is that TalentCLEF job
 
@@ -125,10 +126,24 @@ def main():
         print(f"{len(people)} candidates applied to job {jid}")
 
 
-def fresh_candidate():
+def reset():
+    import pandas as pd
+
     from screening.settings import database
 
     db = database()
+    texts = pd.read_parquet(REPLAY / "jobs.parquet").set_index("id").text
+    for tc_job in LATER:
+        title = texts[tc_job].strip().split("\n")[0].strip()
+        for job in db.jobs.find({"title": title}):
+            apps = [a["_id"] for a in db.applications.find({"job_id": job["_id"]})]
+            db.match_evaluations.delete_many({"application_id": {"$in": apps}})
+            db.applications.delete_many({"_id": {"$in": apps}})
+            for name in ("job_requirements", "requirement_proposals"):
+                db[name].delete_many({"job_id": job["_id"]})
+            db.tasks.delete_many({"key": {"$regex": f"^({str(job['_id'])}|{'|'.join(map(str, apps)) or '-'})"}})
+            db.jobs.delete_one({"_id": job["_id"]})
+            print(f"removed job {title} and {len(apps)} applications")
     user = db.users.find_one({"email": MAIN_CANDIDATE[0]})
     if user is None:
         return
@@ -139,7 +154,8 @@ def fresh_candidate():
     db.extracted_skills.delete_many({"entity_id": {"$in": resumes}})
     db.tasks.delete_many({"resume_id": {"$in": resumes}})
     db.resumes.delete_many({"_id": {"$in": resumes}})
-    db.profiles.update_one({"user_id": user["_id"]}, {"$set": {"sections": []}, "$unset": {"career.resumeId": ""}})
+    cleared = {"$set": {"sections": [], "career.skills": []}, "$unset": {"career.resumeId": ""}}
+    db.profiles.update_one({"user_id": user["_id"]}, cleared)
     print(f"cleared {len(resumes)} resumes and {len(apps)} applications of {MAIN_CANDIDATE[0]}")
 
 
@@ -173,8 +189,8 @@ if __name__ == "__main__":
         import pandas as pd
 
         (out / "job_36044.txt").write_text(pd.read_parquet(REPLAY / "jobs.parquet").set_index("id").text["36044"])
-    elif "--fresh-candidate" in sys.argv:
-        fresh_candidate()
+    elif "--reset" in sys.argv:
+        reset()
     elif "--apply" in sys.argv:
         apply_later(sys.argv[sys.argv.index("--apply") + 1])
     else:
