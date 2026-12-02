@@ -1,8 +1,7 @@
 """Test-only URLconf mounting the matching v1 endpoints without modifying shared api/urls.py."""
 
-from django.urls import include, path
-
 from api.views import matching as matching_views
+from django.urls import include, path
 
 urlpatterns = [
     path("api/v1/me/matching-runs", matching_views.matching_runs, name="matching-runs"),

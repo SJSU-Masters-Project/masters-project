@@ -1,7 +1,6 @@
 import pytest
-from django.urls import resolve
-
 from api.views import matching
+from django.urls import resolve
 
 
 @pytest.mark.parametrize(

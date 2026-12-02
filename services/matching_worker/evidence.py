@@ -64,7 +64,7 @@ def _find_profile_span(profile_text: str, skill: str) -> tuple[int, int] | None:
     # 1. Exact declared skill chip in projection["skills"]
     declared_skills = projection.get("skills") or []
     skills_anchor = profile_text.find('"skills":[')
-    search_from = skills_anchor if skills_anchor >= 0 else 0
+    search_from = max(skills_anchor, 0)
     for entry in declared_skills:
         if isinstance(entry, str) and entry.strip().casefold() == target_lower:
             encoded = json.dumps(entry, ensure_ascii=False)

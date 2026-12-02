@@ -13,10 +13,7 @@ from services.matching_worker.evidence import build_document_evidence
 
 def test_matches_contract_example_resume_offsets():
     examples_path = (
-        Path(__file__).resolve().parents[3]
-        / "backend"
-        / "contracts"
-        / "matching-v1.examples.json"
+        Path(__file__).resolve().parents[3] / "backend" / "contracts" / "matching-v1.examples.json"
     )
     examples = json.loads(examples_path.read_text(encoding="utf-8"))
     cand_src = build_candidate_source(examples["raw_profile"], examples["raw_resume"])

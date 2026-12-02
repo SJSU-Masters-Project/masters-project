@@ -6,6 +6,8 @@ from bson import ObjectId
 from bson.errors import InvalidId
 from pymongo import MongoClient, ReturnDocument
 
+from services.matching_worker.contract import SCHEMA_VERSION
+
 
 def utcnow() -> datetime:
     return datetime.now(UTC)
@@ -42,7 +44,7 @@ class MatchingStorage:
         """Atomically claim the oldest requested run."""
         now = utcnow()
         return self.db.score_runs.find_one_and_update(
-            {"status": "requested"},
+            {"schema_version": SCHEMA_VERSION, "status": "requested"},
             {
                 "$set": {
                     "status": "running",

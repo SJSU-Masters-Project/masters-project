@@ -68,7 +68,10 @@ class MatchingWorker:
                 and Path(config.gnn_esco_path).is_file()
                 and Path(config.gnn_tagger_dir).is_dir()
             ):
-                from services.matching_worker.gnn.scorer import GNN_MODEL_KEY, GNNResidualScorer
+                from services.matching_worker.gnn.scorer import (
+                    GNN_MODEL_KEY,
+                    GNNResidualScorer,
+                )
 
                 registry[GNN_MODEL_KEY] = GNNResidualScorer(config, minilm_scorer=minilm)
             self.scorers = registry
@@ -78,7 +81,18 @@ class MatchingWorker:
         run = self.storage.claim_next_run()
         if run is None:
             return None
-        return self._execute_claimed_run(run)
+        try:
+            return self._execute_claimed_run(run)
+        except Exception:
+            logger.exception("Matching run lifecycle failed for run %s", run["_id"])
+            self.storage.mark_run_failed(
+                run["_id"], code="inference_failed", message=_safe_message("inference_failed")
+            )
+            return {
+                "run_id": str(run["_id"]),
+                "status": "failed",
+                "error_code": "inference_failed",
+            }
 
     def _execute_claimed_run(self, run: dict) -> dict:
         run_id = run["_id"]
@@ -257,7 +271,8 @@ class MatchingWorker:
             return {"run_id": str(run_id), "status": "failed", "error_code": "inference_failed"}
 
         # 7. Publish done only after all match_scores and explanations are written
-        self.storage.mark_run_done(run_id, result_count=len(ranked_indices))
+        if not self.storage.mark_run_done(run_id, result_count=len(ranked_indices)):
+            raise RuntimeError("Completion could not be confirmed for the claimed run.")
         return {
             "run_id": str(run_id),
             "status": "done",

@@ -4,6 +4,8 @@ Loads the pinned SentenceTransformer checkpoint locally outside Django request
 handling. Never substitutes cached scores or synthetic rankings.
 """
 
+import hashlib
+import json
 import math
 import os
 from pathlib import Path
@@ -18,6 +20,8 @@ class MiniLMScorer:
     model_key = DEFAULT_MODEL
 
     def __init__(self, config: WorkerConfig):
+        if not config.normalize_embeddings:
+            raise ValueError("Cosine scoring requires normalized embeddings.")
         self.config = config
         self._meta = model_metadata(self.model_key)
         self._model = None
@@ -29,6 +33,18 @@ class MiniLMScorer:
         if self._resolved_revision:
             meta["revision"] = self._resolved_revision
         return meta
+
+    def _verify_assets(self, model_dir: Path) -> None:
+        """Verify local overrides and cached snapshots against the registered pin."""
+        manifest = json.loads(Path(__file__).with_name("minilm_manifest.json").read_text())
+        for name, expected in manifest.items():
+            asset = model_dir / name
+            if not asset.is_file():
+                raise ValueError(f"MiniLM asset verification failed: {name}")
+            with asset.open("rb") as stream:
+                actual = hashlib.file_digest(stream, "sha256").hexdigest()
+            if actual != expected:
+                raise ValueError(f"MiniLM asset verification failed: {name}")
 
     def _load(self):
         if self._model is not None:
@@ -60,12 +76,15 @@ class MiniLMScorer:
             )
             self._resolved_revision = Path(resolved_path).name
 
+        self._verify_assets(Path(resolved_path))
         model = SentenceTransformer(
             resolved_path,
             device=self.config.device,
             local_files_only=self.config.local_files_only,
         )
         model.max_seq_length = self.config.max_seq_length
+        model.eval()
+        model.requires_grad_(False)
         self._model = model
         return self._model
 

@@ -25,6 +25,7 @@ from services.matching_worker.contract import (
 )
 from services.matching_worker.runner import MatchingWorker
 from services.matching_worker.storage import MatchingStorage, utcnow
+from services.matching_worker.tests.djinni_inputs import load_djinni_inputs
 
 
 def _connect_ephemeral_db():
@@ -45,18 +46,15 @@ def test_real_mongo_claim_and_cli_once_with_djinni():
 
     uri, client, db, db_name = _connect_ephemeral_db()
     try:
-        jobs_path = Path(docs_dir) / "jobs.jsonl"
-        pool_path = Path(docs_dir) / "pool.jsonl"
-        djinni_jobs = [json.loads(line) for line in jobs_path.read_text().splitlines()[:3]]
-        djinni_cand = json.loads(pool_path.read_text().splitlines()[0])
+        djinni_jobs, djinni_cand = load_djinni_inputs(Path(docs_dir), 3)
 
         uid, pid, rid = ObjectId(), ObjectId(), ObjectId()
         profile = {
             "_id": pid,
             "user_id": uid,
             "career": {
-                "headline": "Full-stack developer",
-                "skills": ["React", "Node.js"],
+                "headline": "",
+                "skills": [],
                 "resumeId": str(rid),
             },
             "sections": [],
@@ -80,7 +78,7 @@ def test_real_mongo_claim_and_cli_once_with_djinni():
                     "title": f"Djinni Job {idx + 1}",
                     "description": dj["text"],
                     "status": "open",
-                    "skills": [{"name": "JavaScript", "required": True}],
+                    "skills": [],
                     "import_meta": {"djinni_id": dj["id"]},
                 }
             )

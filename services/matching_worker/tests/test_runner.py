@@ -1,5 +1,6 @@
 """Unit tests for worker run lifecycle, revisions, failures, and idempotency."""
 
+import pytest
 from bson import ObjectId
 
 from services.matching_worker.config import WorkerConfig
@@ -86,6 +87,31 @@ def _insert_run(
     return run_id
 
 
+def test_worker_does_not_claim_an_unrelated_requested_run():
+    db = FakeDatabase()
+    uid, profile, resume = _seed_candidate(db)
+    foreign_id = ObjectId()
+    db.score_runs.insert_one(
+        {
+            "_id": foreign_id,
+            "candidate_user_id": uid,
+            "model": DEFAULT_MODEL,
+            "status": "requested",
+            "created_at": utcnow(),
+            "schema_version": "other.v1",
+        }
+    )
+    own_id = _insert_run(db, uid, build_candidate_source(profile, resume)["revision"])
+    worker = MatchingWorker(
+        MatchingStorage(db),
+        WorkerConfig(),
+        {DEFAULT_MODEL: DeterministicStubScorer({})},
+    )
+    result = worker.process_next_run()
+    assert result["run_id"] == str(own_id)
+    assert db.score_runs.find_one({"_id": foreign_id})["status"] == "requested"
+
+
 def test_happy_path_lifecycle_ranking_and_closed_job_exclusion():
     db = FakeDatabase()
     uid, profile, resume = _seed_candidate(db)
@@ -110,7 +136,10 @@ def test_happy_path_lifecycle_ranking_and_closed_job_exclusion():
         "title": "Job C (top)",
         "description": "Senior Python SQL role",
         "status": "open",
-        "skills": [{"name": "Python", "required": True}, {"name": "Go", "required": True}],
+        "skills": [
+            {"name": "Python", "required": True},
+            {"name": "Go", "required": True},
+        ],
     }
     j_closed = {
         "_id": ObjectId("000000000000000000000104"),
@@ -277,3 +306,59 @@ def test_duplicate_replay_is_idempotent():
     # No duplicate match_scores or explanations written
     assert len(db.match_scores.find({"run_id": run_id})) == 1
     assert len(db.explanations.find({"run_id": run_id})) == 1
+
+
+@pytest.mark.parametrize("lookup", ["get_candidate_profile", "get_owned_active_resume"])
+def test_candidate_lookup_storage_error_finishes_failed_without_inference(monkeypatch, lookup):
+    db = FakeDatabase()
+    uid, profile, resume = _seed_candidate(db)
+    run_id = _insert_run(db, uid, build_candidate_source(profile, resume)["revision"])
+    storage = MatchingStorage(db)
+    scorer = DeterministicStubScorer({})
+
+    def unavailable(*_args, **_kwargs):
+        raise RuntimeError("private-database-error-sentinel")
+
+    monkeypatch.setattr(storage, lookup, unavailable)
+    worker = MatchingWorker(storage, WorkerConfig(), scorers={DEFAULT_MODEL: scorer})
+
+    result = worker.process_next_run()
+
+    assert result["status"] == "failed"
+    saved = db.score_runs.find_one({"_id": run_id})
+    assert saved["status"] == "failed"
+    assert saved["finished_at"] is not None
+    assert "private-database-error-sentinel" not in str(saved["error"])
+    assert scorer.calls == 0
+    assert db.match_scores.find({"run_id": run_id}) == []
+    assert db.explanations.find({"run_id": run_id}) == []
+    assert worker.process_next_run() is None
+
+
+@pytest.mark.parametrize("publication_failure", ["exception", "not_updated"])
+def test_done_publication_failure_does_not_report_success_or_leave_active_run(
+    monkeypatch, publication_failure
+):
+    db = FakeDatabase()
+    uid, profile, resume = _seed_candidate(db)
+    run_id = _insert_run(db, uid, build_candidate_source(profile, resume)["revision"])
+    storage = MatchingStorage(db)
+
+    def cannot_publish(*_args, **_kwargs):
+        if publication_failure == "exception":
+            raise RuntimeError("private-publication-error-sentinel")
+        return False
+
+    monkeypatch.setattr(storage, "mark_run_done", cannot_publish)
+    worker = MatchingWorker(
+        storage, WorkerConfig(), scorers={DEFAULT_MODEL: DeterministicStubScorer({})}
+    )
+
+    result = worker.process_next_run()
+
+    assert result["status"] == "failed"
+    saved = db.score_runs.find_one({"_id": run_id})
+    assert saved["status"] == "failed"
+    assert saved["finished_at"] is not None
+    assert "private-publication-error-sentinel" not in str(saved["error"])
+    assert worker.process_next_run() is None

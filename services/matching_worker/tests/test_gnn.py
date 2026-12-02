@@ -7,7 +7,6 @@ Includes:
     to local Djinni docs, ESCO skills.jsonl, JobBERT taggers, and a checkpoint).
 """
 
-import json
 import math
 import os
 from pathlib import Path
@@ -27,6 +26,7 @@ from services.matching_worker.gnn.scorer import GNN_MODEL_KEY
 from services.matching_worker.minilm import MiniLMScorer
 from services.matching_worker.runner import MatchingWorker
 from services.matching_worker.storage import MatchingStorage, utcnow
+from services.matching_worker.tests.djinni_inputs import load_djinni_inputs
 from services.matching_worker.tests.fakes import FakeDatabase
 
 
@@ -162,10 +162,7 @@ _LIVE_GNN_VARS = (
 )
 def test_live_djinni_gnn_inference_explainer_and_source_refresh():
     docs_dir = Path(os.environ["DJINNI_DOCS_DIR"])
-    djinni_jobs = [
-        json.loads(line) for line in (docs_dir / "jobs.jsonl").read_text().splitlines()[:2]
-    ]
-    djinni_cand = json.loads((docs_dir / "pool.jsonl").read_text().splitlines()[0])
+    djinni_jobs, djinni_cand = load_djinni_inputs(docs_dir, 2)
 
     db = FakeDatabase()
     uid, pid, rid = ObjectId(), ObjectId(), ObjectId()
@@ -173,8 +170,8 @@ def test_live_djinni_gnn_inference_explainer_and_source_refresh():
         "_id": pid,
         "user_id": uid,
         "career": {
-            "headline": "Full-stack developer",
-            "skills": ["React", "Node.js"],
+            "headline": "",
+            "skills": [],
             "resumeId": str(rid),
         },
         "sections": [],
@@ -199,7 +196,7 @@ def test_live_djinni_gnn_inference_explainer_and_source_refresh():
                 "title": f"Djinni GNN Role #{idx + 1}",
                 "description": dj["text"],
                 "status": "open",
-                "skills": [{"name": "JavaScript", "required": True}],
+                "skills": [],
                 "import_meta": {"djinni_id": dj["id"]},
             }
         )
@@ -263,10 +260,7 @@ def test_live_djinni_gnn_inference_explainer_and_source_refresh():
         {"_id": rid},
         {
             "$set": {
-                "text": (
-                    "Principal Product Manager with 10 years launching mobile apps, "
-                    "product strategy, analytics, and roadmap leadership."
-                )
+                "text": resume["text"][:100]  # Delete text from the actual Djinni CV.
             }
         },
     )

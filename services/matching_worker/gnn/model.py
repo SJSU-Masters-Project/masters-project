@@ -121,9 +121,7 @@ class ResidualScorer(nn.Module):
 
     def __init__(self, in_channels, hidden=64, layers=2, dropout=0.1, bound=0.1, weighted=False):
         super().__init__()
-        self.graph_model = SkillGraphScorer(
-            in_channels, hidden, layers, dropout, weighted=weighted
-        )
+        self.graph_model = SkillGraphScorer(in_channels, hidden, layers, dropout, weighted=weighted)
         self.gate = nn.Parameter(torch.zeros(()))
         self.bound = bound
 

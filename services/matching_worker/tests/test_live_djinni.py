@@ -8,7 +8,6 @@ Requires:
 No personal absolute paths are embedded in this file.
 """
 
-import json
 import math
 import os
 from pathlib import Path
@@ -27,35 +26,8 @@ from services.matching_worker.contract import (
 )
 from services.matching_worker.runner import MatchingWorker
 from services.matching_worker.storage import MatchingStorage, utcnow
+from services.matching_worker.tests.djinni_inputs import load_djinni_inputs
 from services.matching_worker.tests.fakes import FakeDatabase
-
-
-def _load_jsonl_prefix(path: Path, limit: int) -> list[dict]:
-    rows = []
-    with path.open(encoding="utf-8") as fh:
-        for line in fh:
-            if line.strip():
-                rows.append(json.loads(line))
-            if len(rows) >= limit:
-                break
-    return rows
-
-
-def _extract_demo_required_skills(text: str) -> list[dict]:
-    """Identify explicit well-known tech tokens already present in the Djinni job text."""
-    candidates = [
-        "Python",
-        "JavaScript",
-        "React",
-        "Node.js",
-        "AWS",
-        "SQL",
-        "Docker",
-        "Java",
-        "English",
-    ]
-    found = [s for s in candidates if s.lower() in text.lower()]
-    return [{"name": s, "required": True} for s in found[:4]]
 
 
 @pytest.mark.skipif(
@@ -64,10 +36,8 @@ def _extract_demo_required_skills(text: str) -> list[dict]:
 )
 def test_live_minilm_djinni_inference_and_source_refresh():
     docs_dir = Path(os.environ["DJINNI_DOCS_DIR"])
-    djinni_jobs = _load_jsonl_prefix(docs_dir / "jobs.jsonl", 5)
-    djinni_candidates = _load_jsonl_prefix(docs_dir / "pool.jsonl", 1)
-    assert len(djinni_jobs) == 5
-    assert len(djinni_candidates) == 1
+    djinni_jobs, candidate = load_djinni_inputs(docs_dir, 5)
+    djinni_candidates = [candidate]
 
     db = FakeDatabase()
     uid = ObjectId()
@@ -79,8 +49,8 @@ def test_live_minilm_djinni_inference_and_source_refresh():
         "_id": pid,
         "user_id": uid,
         "career": {
-            "headline": "Software Engineer",
-            "skills": ["React", "Node.js"],
+            "headline": "",
+            "skills": [],
             "resumeId": str(rid),
         },
         "sections": [],
@@ -104,7 +74,7 @@ def test_live_minilm_djinni_inference_and_source_refresh():
             "title": f"Djinni Role #{idx + 1}",
             "description": dj["text"],
             "status": "open",
-            "skills": _extract_demo_required_skills(dj["text"]),
+            "skills": [],
             "import_meta": {"djinni_id": dj["id"]},
         }
         db.jobs.insert_one(job_doc)
@@ -152,10 +122,7 @@ def test_live_minilm_djinni_inference_and_source_refresh():
             validate_evidence(item, cand_src_1["sources"] + [job_sources_by_id[str(exp["job_id"])]])
 
     # Run 2: user edits local resume copy -> new candidate revision & fresh recomputation
-    updated_text = (
-        "Senior Product Manager with 8+ years launching mobile products, "
-        "roadmaps, agile delivery, and stakeholder leadership."
-    )
+    updated_text = resume["text"][:100]  # Controlled deletion from the actual Djinni CV.
     db.resumes.update_one({"_id": rid}, {"$set": {"text": updated_text}})
     updated_resume = db.resumes.find_one({"_id": rid})
     cand_src_2 = build_candidate_source(profile, updated_resume)
