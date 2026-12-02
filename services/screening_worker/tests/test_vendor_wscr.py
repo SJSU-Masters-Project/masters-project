@@ -114,6 +114,9 @@ def test_find_quote_allows_whitespace_runs_and_fts5_knowledge(tmp_path):
             'SQLite is a C library providing a SQL database.',
             'https://en.wikipedia.org/wiki/SQLite', 'Q315476', 12345, '2026-05-01'
         );
+        INSERT INTO pages SELECT
+            2, title, description, abstract, url, wikidata, revision, modified
+            FROM pages WHERE id = 1;
         INSERT INTO fts(fts) VALUES ('rebuild');
         """
     )
@@ -122,5 +125,7 @@ def test_find_quote_allows_whitespace_runs_and_fts5_knowledge(tmp_path):
 
     ok, reason = check_knowledge_db(db_path)
     assert ok is True and reason is None
-    hits = search_knowledge("SQLite", db_path, k=3)
-    assert len(hits) == 1 and hits[0]["title"] == "SQLite"
+    hits = search_knowledge("SQLite", db_path, k=1)
+    assert [hit["id"] for hit in hits] == [1]
+    assert hits[0]["title"] == "SQLite"
+    assert [hit["id"] for hit in search_knowledge("SQLite nonexistent", db_path, k=2)] == [1, 2]

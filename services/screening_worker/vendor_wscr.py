@@ -425,11 +425,14 @@ def search_knowledge(query: str, db_path: str | Path, k: int = 3) -> list[dict]:
     con = _connect_ro(str(db_path))
     for op in ("AND", "OR") if len(words) > 1 else ("AND",):
         fts_query = f" {op} ".join(f'"{w}"' for w in words)
+        # Rank inside the frozen FTS index before looking up full article rows.
+        # This bounds random reads on flash storage to the shortlisted hits.
         rows = con.execute(
             "SELECT p.id, p.title, p.description, p.abstract, p.url, p.wikidata, p.revision, "
-            "bm25(fts) AS score "
-            "FROM fts JOIN pages AS p ON p.id = fts.rowid WHERE fts MATCH ? "
-            "ORDER BY score, p.id LIMIT ?",
+            "hits.score FROM ("
+            "  SELECT rowid, bm25(fts) AS score FROM fts WHERE fts MATCH ?"
+            "  ORDER BY score, rowid LIMIT ?"
+            ") AS hits JOIN pages AS p ON p.id = hits.rowid ORDER BY hits.score, p.id",
             (fts_query, k),
         ).fetchall()
         if rows:
