@@ -3,6 +3,7 @@
 Never imports ML libraries, model weights, LLM clients, or worker packages.
 """
 
+import re
 from datetime import UTC, datetime
 
 from bson import ObjectId
@@ -33,7 +34,8 @@ _SENSITIVE_KEY_TOKENS = (
     "base_url",
     "endpoint",
 )
-_LOCAL_PATH_PREFIXES = ("/users/", "/home/", "/var/", "/private/", "/tmp/", "c:\\", "d:\\")
+_LOCAL_PATH = re.compile(r"(?:^|[\s=(:'\"])(?:/(?:users|home|root|var|private|tmp)/|[cd]:\\)", re.I)
+_SOURCE_QUOTE_FIELDS = ("source_kind", "source_id", "text_sha256", "quote", "start", "end")
 
 
 def _runs():
@@ -52,7 +54,7 @@ def _is_sensitive_key(key: str) -> bool:
 def _is_sensitive_string(value: str) -> bool:
     stripped = value.strip()
     lower = stripped.lower()
-    if lower.startswith(_LOCAL_PATH_PREFIXES):
+    if _LOCAL_PATH.search(stripped):
         return True
     return lower.startswith(("sk-", "bearer "))
 
@@ -102,7 +104,10 @@ def _sanitize_result(result: dict) -> dict:
             "uri": req["uri"],
             "label": req["label"],
             "weight": float(req["weight"]),
-            "source_mentions": [dict(m) for m in (req.get("source_mentions") or [])],
+            "source_mentions": [
+                {key: m[key] for key in _SOURCE_QUOTE_FIELDS}
+                for m in (req.get("source_mentions") or [])
+            ],
         }
         for req in result["requirements"]
     ]
@@ -113,7 +118,11 @@ def _sanitize_result(result: dict) -> dict:
             "uri": ev.get("uri"),
             "credit": float(ev["credit"]),
             "status": ev["status"],
-            "source": dict(ev["source"]) if ev.get("source") is not None else None,
+            "source": (
+                {key: ev["source"][key] for key in _SOURCE_QUOTE_FIELDS}
+                if ev.get("source") is not None
+                else None
+            ),
             "relation": ev.get("relation"),
             "supporting_uri": ev.get("supporting_uri"),
             "call_id": ev.get("call_id"),
@@ -151,7 +160,7 @@ def _sanitize_result(result: dict) -> dict:
         "stages": {
             k: {
                 "status": result["stages"][k]["status"],
-                "reason": result["stages"][k].get("reason"),
+                "reason": sanitize_public_value(result["stages"][k].get("reason")),
             }
             for k in ("B", "U", "T_base", "T_both")
         },
@@ -252,10 +261,9 @@ def load_validated_run_state(run_doc: dict) -> tuple[str, dict | None, dict | No
     except SourceUnavailable:
         return "stale", None, None
 
-    if (
-        cand_source["revision"] != run_doc.get("candidate_revision")
-        or job_source["revision"] != run_doc.get("job_revision")
-    ):
+    if cand_source["revision"] != run_doc.get("candidate_revision") or job_source[
+        "revision"
+    ] != run_doc.get("job_revision"):
         return "stale", None, None
 
     raw_result = run_doc.get("result")

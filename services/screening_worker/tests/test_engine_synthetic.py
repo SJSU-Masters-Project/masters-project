@@ -5,6 +5,8 @@ quote translation, budget limits, rejected quotes, not_needed, and partial state
 without claiming live model execution.
 """
 
+import pytest
+
 from services.screening_worker.config import ScreeningConfig
 from services.screening_worker.contract import (
     build_candidate_source,
@@ -230,6 +232,12 @@ def test_synthetic_full_b_bu_bt_btu_contributions_and_quote_normalization():
     assert t_ev[0]["source"]["quote"] == "Built   web APIs in Python"
     assert t_ev[0]["source"]["source_kind"] == "resume"
     assert t_ev[0]["call_id"] is not None
+    # The SQL resolution changes no licensed evidence for Django: T_both asks
+    # exactly the T_base question and must reuse its answer and call identity.
+    both_ev = [e for e in res["evidence"] if e["origin"] == "T_both"]
+    assert both_ev[0]["call_id"] == t_ev[0]["call_id"]
+    assert llm.calls == 3  # U, shared Django T, and a new SQL T_both question
+    assert res["provenance"]["llm"]["inference_cache"] == {"hits": 1, "misses": 2}
 
 
 def test_synthetic_partial_when_llm_and_kb_unavailable():
@@ -336,3 +344,294 @@ def test_synthetic_zero_requirements_marks_all_unscorable_with_zero_llm_calls():
     unscorable = {"status": "unscorable", "score": None, "advances": None}
     for cfg in ("B", "BU", "BT", "BTU"):
         assert res["configurations"][cfg] == unscorable
+
+
+@pytest.mark.parametrize("term,path", [("sql", "alias"), ("SQL 3.0", "version")])
+def test_synthetic_cheap_u_resolves_without_llm_or_knowledge(term, path):
+    _, job_src = _synthetic_pair()
+    # Keep the term unlinked even though the cheap ESCO alias/version map knows it.
+    profile = {"_id": "p", "user_id": "u", "career": {"resumeId": "r"}, "sections": []}
+    resume = {"_id": "r", "user_id": "u", "text_status": "done", "text": term}
+    cand_src = build_candidate_source(profile, resume)
+    engine = LiveScreeningEngine(
+        ScreeningConfig(),
+        extractor=SyntheticExtractor([term, "Python", "SQL", "Django"]),
+        linker=SyntheticLinker(
+            {"Python": ("s:py", 0.9), "SQL": ("s:sql", 0.9), "Django": ("s:django", 0.9)}, {}
+        ),
+        esco_graph=_synthetic_graph(),
+    )
+    result = engine.screen_pair(cand_src, job_src)
+    assert result["stages"]["U"]["status"] == "ready"
+    evidence = [e for e in result["evidence"] if e["origin"] == "U"]
+    assert len(evidence) == 1
+    assert evidence[0]["relation"] == path
+    assert evidence[0]["status"] == "accepted"
+    assert evidence[0]["call_id"] is None
+    assert evidence[0]["source"]["quote"] == term
+    assert result["configurations"]["BU"]["score"] == 0.4
+
+
+def test_synthetic_unresolved_u_stays_unavailable_after_offline_cheap_success():
+    cand_src, job_src = _synthetic_pair()
+    engine = LiveScreeningEngine(
+        ScreeningConfig(),
+        extractor=SyntheticExtractor(["Python", "SQL", "Django", "DuckDBEngine"]),
+        linker=SyntheticLinker({"SQL": ("s:sql", 0.9), "Django": ("s:django", 0.9)}, {}),
+        esco_graph=_synthetic_graph(),
+    )
+    result = engine.screen_pair(cand_src, job_src)
+    accepted = [e for e in result["evidence"] if e["origin"] == "U" and e["status"] == "accepted"]
+    assert accepted and all(e["uri"] == "s:py" for e in accepted)
+    assert result["stages"]["U"]["status"] == "unavailable"
+    assert result["configurations"]["BU"]["score"] is None
+    assert result["stages"]["T_both"]["status"] == "unavailable"
+
+
+@pytest.mark.parametrize("missing", ["occupations.jsonl", "groups.jsonl"])
+def test_preflight_b_requires_all_esco_files_needed_by_loader(tmp_path, missing):
+    for name in ("skills.jsonl", "occupations.jsonl", "groups.jsonl"):
+        if name != missing:
+            (tmp_path / name).write_text("")
+    engine = LiveScreeningEngine(
+        ScreeningConfig(esco_dir=str(tmp_path)),
+        extractor=SyntheticExtractor([]),
+        linker=SyntheticLinker({}, {}),
+    )
+    assert engine.preflight()["stages"]["B"]["status"] == "unavailable"
+
+
+class SyntheticFenceLost(RuntimeError):
+    pass
+
+
+def test_synthetic_fence_is_checked_before_u_knowledge_lookup():
+    cand_src, job_src = _synthetic_pair()
+    searches = []
+    u_progress = []
+
+    def progress(event):
+        if event["stage"] == "U":
+            u_progress.append(event)
+            if len(u_progress) == 2:
+                raise SyntheticFenceLost()
+
+    llm = SyntheticLLM(lambda n, u, i: ({"outcome": "unresolvable", "passage_id": "p0"}, "c"))
+    engine = LiveScreeningEngine(
+        ScreeningConfig(llm_model="synthetic"),
+        progress_callback=progress,
+        extractor=SyntheticExtractor(["Python", "SQL", "DuckDBEngine"]),
+        linker=SyntheticLinker({"Python": ("s:py", 0.9), "SQL": ("s:sql", 0.9)}, {}),
+        esco_graph=_synthetic_graph(),
+        llm_client=llm,
+        knowledge_search=lambda *args: searches.append(args) or [{"title": "DB", "revision": 1}],
+    )
+    with pytest.raises(SyntheticFenceLost):
+        engine.screen_pair(cand_src, job_src)
+    assert searches == []
+    assert llm.calls == 0
+
+
+def test_synthetic_fence_loss_after_u_lookup_prevents_model_call():
+    cand_src, job_src = _synthetic_pair()
+    lost = False
+
+    def lookup(*args):
+        nonlocal lost
+        lost = True
+        return [{"title": "DB", "revision": 1}]
+
+    def progress(event):
+        if lost:
+            raise SyntheticFenceLost()
+
+    llm = SyntheticLLM(lambda n, u, i: ({"outcome": "unresolvable", "passage_id": "p0"}, "c"))
+    engine = LiveScreeningEngine(
+        ScreeningConfig(llm_model="synthetic"),
+        progress_callback=progress,
+        extractor=SyntheticExtractor(["Python", "SQL", "DuckDBEngine"]),
+        linker=SyntheticLinker({"Python": ("s:py", 0.9), "SQL": ("s:sql", 0.9)}, {}),
+        esco_graph=_synthetic_graph(),
+        llm_client=llm,
+        knowledge_search=lookup,
+    )
+    with pytest.raises(SyntheticFenceLost):
+        engine.screen_pair(cand_src, job_src)
+    assert llm.calls == 0
+
+
+def test_synthetic_fence_loss_between_t_calls_stops_next_requirement():
+    cand_src, job_src = _synthetic_pair()
+    graph = _synthetic_graph()
+    graph.groups["s:sql"].add("g:lang")  # Python now licenses both SQL and Django
+    llm = SyntheticLLM(lambda n, u, i: ({"supported": False}, f"c-{i}"))
+
+    def progress(event):
+        if llm.calls:
+            raise SyntheticFenceLost()
+
+    engine = LiveScreeningEngine(
+        ScreeningConfig(llm_model="synthetic"),
+        progress_callback=progress,
+        extractor=SyntheticExtractor(["Python", "SQL", "Django"]),
+        linker=SyntheticLinker(
+            {"Python": ("s:py", 0.9), "SQL": ("s:sql", 0.9), "Django": ("s:django", 0.9)}, {}
+        ),
+        esco_graph=graph,
+        llm_client=llm,
+    )
+    with pytest.raises(SyntheticFenceLost):
+        engine.screen_pair(cand_src, job_src)
+    assert llm.calls == 1
+
+
+def test_synthetic_model_identities_never_claim_verified_pins_for_doubles():
+    cand_src, job_src = _synthetic_pair()
+    engine = LiveScreeningEngine(
+        ScreeningConfig(),
+        extractor=SyntheticExtractor([]),
+        linker=SyntheticLinker({}, {}),
+        esco_graph=_synthetic_graph(),
+    )
+    result = engine.screen_pair(cand_src, job_src)
+    assert result["provenance"]["minilm"]["verified"] is False
+    assert result["provenance"]["minilm"]["revision"] is None
+    assert result["provenance"]["taggers"]["skill"]["verified"] is False
+
+
+def test_synthetic_model_identity_provenance_retains_verified_manifest_only():
+    cand_src, job_src = _synthetic_pair()
+    extractor, linker = SyntheticExtractor([]), SyntheticLinker({}, {})
+    identity = {
+        "checkpoint": "owner/model",
+        "revision": "pinned",
+        "verified": True,
+        "asset_sha256": {"config.json": "a" * 64},
+        "local_path": "/private/model",
+    }
+    linker.identity = identity
+    extractor.provenance = {"skill": identity, "knowledge": identity}
+    engine = LiveScreeningEngine(
+        ScreeningConfig(),
+        extractor=extractor,
+        linker=linker,
+        esco_graph=_synthetic_graph(),
+    )
+    provenance = engine.screen_pair(cand_src, job_src)["provenance"]
+    for model in (provenance["minilm"], *provenance["taggers"].values()):
+        assert model == {
+            "checkpoint": "owner/model",
+            "revision": "pinned",
+            "verified": True,
+            "asset_sha256": {"config.json": "a" * 64},
+        }
+
+
+def test_synthetic_nonboolean_supported_never_creates_inference_credit():
+    cand_src, job_src = _synthetic_pair()
+    llm = SyntheticLLM(
+        lambda n, u, i: (
+            {
+                "supported": "false",
+                "evidence_id": "e0",
+                "quote": "Python",
+            },
+            "bad-boolean",
+        )
+    )
+    engine = LiveScreeningEngine(
+        ScreeningConfig(llm_model="synthetic"),
+        extractor=SyntheticExtractor(["Python", "Django"]),
+        linker=SyntheticLinker({"Python": ("s:py", 0.9), "Django": ("s:django", 0.9)}, {}),
+        esco_graph=_synthetic_graph(),
+        llm_client=llm,
+    )
+    result = engine.screen_pair(cand_src, job_src)
+    assert not [
+        e for e in result["evidence"] if e["origin"].startswith("T") and e["status"] == "accepted"
+    ]
+    assert result["configurations"]["BT"]["score"] is None
+    assert result["stages"]["T_base"]["status"] == "model_error"
+
+
+@pytest.mark.parametrize("change", ["held_text", "occupation", "source", "model", "schema"])
+def test_synthetic_inference_cache_binds_prompt_and_context(change, monkeypatch):
+    from dataclasses import replace
+
+    from services.screening_worker import engine as engine_module
+
+    llm = SyntheticLLM(lambda n, u, i: ({"supported": False}, f"c-{i}"))
+    engine = LiveScreeningEngine(
+        ScreeningConfig(llm_model="synthetic"), esco_graph=_synthetic_graph()
+    )
+    budget = llm.new_run_budget(10)
+    cache, stats = {}, {"hits": 0, "misses": 0}
+    arguments = dict(
+        resume_text="Built with Python.",
+        requirement="s:django",
+        held_map={"s:py": "Python"},
+        licensed=[("s:py", "sibling")],
+        run_llm=budget,
+        occupation_uri="occ:dev",
+        origin="T_base",
+        cache=cache,
+        cache_stats=stats,
+    )
+    first = engine._infer_one_requirement(**arguments)
+    assert engine._infer_one_requirement(**arguments)["call_id"] == first["call_id"]
+    if change == "held_text":
+        arguments["held_map"] = {"s:py": "Python programming"}
+    elif change == "occupation":
+        arguments["occupation_uri"] = "occ:other"
+    elif change == "source":
+        arguments["resume_text"] += " Different current input."
+    elif change == "model":
+        engine.config = replace(engine.config, llm_model="different-model")
+    else:
+        monkeypatch.setattr(engine_module, "SCHEMA_VERSION", "screening.future")
+    changed = engine._infer_one_requirement(**arguments)
+    assert changed["call_id"] != first["call_id"]
+    assert llm.calls == 2
+    assert stats == {"hits": 1, "misses": 2}
+
+
+def test_synthetic_inference_cache_never_survives_screen_pair_run():
+    cand_src, job_src = _synthetic_pair()
+    llm = SyntheticLLM(lambda n, u, i: ({"supported": False}, f"c-{i}"))
+    engine = LiveScreeningEngine(
+        ScreeningConfig(llm_model="synthetic"),
+        extractor=SyntheticExtractor(["Python", "Django"]),
+        linker=SyntheticLinker({"Python": ("s:py", 0.9), "Django": ("s:django", 0.9)}, {}),
+        esco_graph=_synthetic_graph(),
+        llm_client=llm,
+    )
+    first = engine.screen_pair(cand_src, job_src)
+    second = engine.screen_pair(cand_src, job_src)
+    assert first["evidence"][-1]["call_id"] != second["evidence"][-1]["call_id"]
+    assert llm.calls == 2
+    assert second["provenance"]["llm"]["inference_cache"] == {"hits": 0, "misses": 1}
+
+
+def test_synthetic_identical_failed_inference_is_not_retried_in_same_run():
+    def unavailable_model(name, user, index):
+        raise LLMError("synthetic outage")
+
+    llm = SyntheticLLM(unavailable_model)
+    engine = LiveScreeningEngine(
+        ScreeningConfig(llm_model="synthetic"), esco_graph=_synthetic_graph()
+    )
+    cache, stats = {}, {"hits": 0, "misses": 0}
+    arguments = dict(
+        resume_text="Python",
+        requirement="s:django",
+        held_map={"s:py": "Python"},
+        licensed=[("s:py", "sibling")],
+        run_llm=llm.new_run_budget(10),
+        occupation_uri=None,
+        origin="T_base",
+        cache=cache,
+        cache_stats=stats,
+    )
+    assert engine._infer_one_requirement(**arguments)["status"] == "model_error"
+    assert engine._infer_one_requirement(**arguments)["status"] == "model_error"
+    assert llm.calls == 1

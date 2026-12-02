@@ -5,3 +5,4 @@ torch>=2.2,<3.0
 transformers>=4.40,<6.0
 sentence-transformers>=3.0,<7.0
 huggingface-hub>=0.23,<2.0
+jsonschema>=4.23,<5.0

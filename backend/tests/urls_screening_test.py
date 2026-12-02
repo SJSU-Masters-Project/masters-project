@@ -1,8 +1,7 @@
 """Test-only URLconf mounting Screening v1 routes without modifying shared api/urls.py."""
 
-from django.urls import include, path
-
 from api.views import screening as screening_views
+from django.urls import include, path
 
 urlpatterns = [
     path("api/v1/me/screening-runs", screening_views.screening_runs, name="screening-runs"),

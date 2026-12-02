@@ -1,6 +1,7 @@
 """Unit tests for screening worker atomic claim, lease fencing, heartbeat, and terminal states."""
 
 from datetime import timedelta
+from types import SimpleNamespace
 
 from bson import ObjectId
 
@@ -139,3 +140,134 @@ def test_worker_fails_input_changed_when_resume_edited_before_claim():
     doc = db.screening_runs.find_one({"_id": run_id})
     assert doc["status"] == "failed"
     assert doc["result"] is None
+
+
+def test_lease_renewal_is_fenced_and_preserves_progress(monkeypatch):
+    import services.screening_worker.storage as storage_module
+
+    db = FakeScreeningDB()
+    run_id, _, _, _ = _seed_pair_and_run(db)
+    storage = ScreeningStorage(db)
+    run = storage.claim_next_run()
+    progress = {"stage": "U", "detail": "Resolving terms"}
+    storage.update_progress(run_id, run["claim_token"], progress)
+    before = db.screening_runs.find_one({"_id": run_id})
+    monkeypatch.setattr(
+        storage_module, "utcnow", lambda: before["updated_at"] + timedelta(seconds=20)
+    )
+
+    assert not storage.renew_lease(run_id, "wrong-token")
+    assert storage.renew_lease(run_id, run["claim_token"])
+    after = db.screening_runs.find_one({"_id": run_id})
+    assert after["lease_until"] > before["lease_until"]
+    assert after["progress"] == progress
+    assert storage.mark_terminal(run_id, run["claim_token"], status="failed")
+    assert not storage.renew_lease(run_id, run["claim_token"])
+
+
+def test_busy_heartbeat_renews_run_lease_without_stage_progress(monkeypatch):
+    import services.screening_worker.runner as runner_module
+    import services.screening_worker.storage as storage_module
+
+    # Drive one background tick deterministically while the synthetic engine is
+    # inside a long stage; no wall-clock sleep or model inference is involved.
+    targets = []
+
+    class OneTickEvent:
+        def __init__(self):
+            self.flag = False
+            self.waits = 0
+
+        def set(self):
+            self.flag = True
+
+        def is_set(self):
+            return self.flag
+
+        def wait(self, _timeout):
+            self.waits += 1
+            return self.flag or self.waits > 1
+
+    class ManualThread:
+        def __init__(self, *, target, daemon):
+            targets.append(target)
+
+        def start(self):
+            pass
+
+        def join(self, timeout):
+            pass
+
+    monkeypatch.setattr(
+        runner_module, "threading", SimpleNamespace(Event=OneTickEvent, Thread=ManualThread)
+    )
+    clock = [utcnow()]
+    start = clock[0]
+    monkeypatch.setattr(storage_module, "utcnow", lambda: clock[0])
+    db = FakeScreeningDB()
+    run_id, _, _, _ = _seed_pair_and_run(db)
+    storage = ScreeningStorage(db)
+    caps = {"worker_status": "ready", "stages": {"B": {"status": "ready"}}}
+
+    class SyntheticLongStage:
+        progress_callback = None
+
+        def preflight(self):
+            return caps
+
+        def screen_pair(self, *_args, **_kwargs):
+            clock[0] = start + timedelta(seconds=800)
+            targets[0]()
+            clock[0] = start + timedelta(seconds=901)
+            assert storage.expire_stale_leases() == 0
+            return {
+                "configurations": {c: {"status": "unscorable"} for c in ("B", "BU", "BT", "BTU")},
+                "stages": {},
+            }
+
+    result = ScreeningWorker(
+        storage, ScreeningConfig(), engine=SyntheticLongStage()
+    ).process_next_run()
+    assert result["status"] == "done"
+    assert db.screening_runs.find_one({"_id": run_id})["status"] == "done"
+
+
+def test_lost_progress_fence_aborts_before_next_expensive_call(monkeypatch):
+    db = FakeScreeningDB()
+    run_id, _, _, _ = _seed_pair_and_run(db)
+    storage = ScreeningStorage(db)
+    calls = []
+
+    def lost_fence(*_args, **_kwargs):
+        # A second worker reaps this claim before this worker's next call.
+        db.screening_runs.update_one(
+            {"_id": run_id}, {"$set": {"lease_until": utcnow() - timedelta(seconds=1)}}
+        )
+        assert storage.expire_stale_leases() == 1
+        return False
+
+    monkeypatch.setattr(storage, "update_progress", lost_fence)
+
+    class SyntheticAgentStage:
+        progress_callback = None
+
+        def preflight(self):
+            return {"worker_status": "ready", "stages": {"B": {"status": "ready"}}}
+
+        def screen_pair(self, *_args, **_kwargs):
+            self.progress_callback({"stage": "U", "detail": "Before agent call"})
+            calls.append("expensive-agent-call")
+            return {
+                "configurations": {c: {"status": "unscorable"} for c in ("B", "BU", "BT", "BTU")},
+                "stages": {},
+            }
+
+    result = ScreeningWorker(
+        storage, ScreeningConfig(), engine=SyntheticAgentStage()
+    ).process_next_run()
+    assert result["status"] == "lease_lost"
+    assert calls == []
+    saved = db.screening_runs.find_one({"_id": run_id})
+    assert saved["result"] is None
+    assert saved["status"] == "failed"
+    assert saved["error"]["code"] == "worker_lease_expired"

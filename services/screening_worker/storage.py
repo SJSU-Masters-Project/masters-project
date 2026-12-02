@@ -111,6 +111,20 @@ class ScreeningStorage:
         )
         return res.modified_count == 1
 
+    def renew_lease(self, run_id, claim_token: str, *, lease_seconds: int = 900) -> bool:
+        """Keep a busy claim alive without replacing its stage progress."""
+        now = utcnow()
+        res = self.db.screening_runs.update_one(
+            {"_id": run_id, "status": "running", "claim_token": claim_token},
+            {
+                "$set": {
+                    "updated_at": now,
+                    "lease_until": now + timedelta(seconds=max(60, int(lease_seconds))),
+                }
+            },
+        )
+        return res.matched_count == 1
+
     def mark_terminal(
         self,
         run_id,

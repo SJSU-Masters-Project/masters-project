@@ -10,6 +10,8 @@ leaving this module. Missing LLM or Wikipedia knowledge assets produce explicit
 `unavailable` / `partial` states — never silent frozen-score fallback.
 """
 
+import hashlib
+import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -31,8 +33,6 @@ from services.screening_worker.llm_client import (
     OpenAICompatibleClient,
 )
 from services.screening_worker.models import (
-    MINILM_CHECKPOINT,
-    MINILM_REVISION,
     DualJobBERTExtractor,
     MiniLMEscoLinker,
     load_esco_assets,
@@ -78,6 +78,17 @@ def _find_quote_in_sources(candidate_sources: list[dict], quote: str) -> dict | 
         if span is not None:
             return _source_quote(src, span[0], span[1])
     return None
+
+
+def _public_model_identity(identity: dict | None) -> dict:
+    """Publish verified asset identities without local runtime configuration."""
+    identity = identity or {}
+    return {
+        "checkpoint": identity.get("checkpoint"),
+        "revision": identity.get("revision"),
+        "verified": identity.get("verified") is True,
+        "asset_sha256": dict(identity.get("asset_sha256") or {}),
+    }
 
 
 class LiveScreeningEngine:
@@ -131,11 +142,14 @@ class LiveScreeningEngine:
                 ):
                     b_ok, b_reason = False, "tagger_models_missing"
 
-        if b_ok and self._esco_graph is None:
+        if b_ok and (self._esco_graph is None or self._linker is None):
             if not self.config.esco_dir:
                 b_ok, b_reason = False, "esco_dir_unconfigured"
-            elif not (Path(self.config.esco_dir) / "skills.jsonl").is_file():
-                b_ok, b_reason = False, "esco_skills_missing"
+            else:
+                for name in ("skills", "occupations", "groups"):
+                    if not (Path(self.config.esco_dir) / f"{name}.jsonl").is_file():
+                        b_ok, b_reason = False, f"esco_{name}_missing"
+                        break
 
         if b_ok and self._linker is None and self.config.minilm_path:
             if not Path(self.config.minilm_path).is_dir():
@@ -210,9 +224,7 @@ class LiveScreeningEngine:
                 self._esco_graph = graph
             self._esco_provenance = prov
             if self._linker is None:
-                self._linker = MiniLMEscoLinker(
-                    self.config, skills_rows=skills, occ_rows=occs
-                )
+                self._linker = MiniLMEscoLinker(self.config, skills_rows=skills, occ_rows=occs)
         if self._extractor is None:
             self._extractor = DualJobBERTExtractor(self.config)
         if self._llm_client is None and self.config.llm_base_url and self.config.llm_model:
@@ -333,6 +345,9 @@ class LiveScreeningEngine:
             if self._llm_client is not None
             else None
         )
+        # Deliberately pair/run-local: never share replies between source revisions.
+        inference_cache: dict[str, dict] = {}
+        inference_cache_stats = {"hits": 0, "misses": 0}
 
         # If there are no job requirements, skip U and T cleanly (no wasted LLM calls)
         if not req_weights:
@@ -351,6 +366,7 @@ class LiveScreeningEngine:
                 stages_out=stages_out,
                 occupation_uri=None,
                 run_llm=run_llm,
+                inference_cache_stats=inference_cache_stats,
             )
 
         # ------------------------------------------------------------------
@@ -361,12 +377,6 @@ class LiveScreeningEngine:
 
         if not unlinked_cand_spans:
             stages_out["U"] = {"status": "not_needed", "reason": "no_unlinked_terms"}
-        elif (
-            caps["stages"]["U"]["status"] != "ready"
-            or run_llm is None
-            or self._knowledge_search is None
-        ):
-            stages_out["U"] = dict(caps["stages"]["U"])
         else:
             self._emit_progress("U", f"Resolving {len(unlinked_cand_spans)} unlinked terms")
             u_cache: dict[tuple[str, str], dict] = {}
@@ -381,6 +391,25 @@ class LiveScreeningEngine:
                 rec = u_cache[cache_key]
                 outcome = rec["outcome"]
                 path = rec["path"]
+
+                if path == "unavailable":
+                    if u_status == "ready":
+                        u_status, u_reason = "unavailable", rec["reason"]
+                    evidence_out.append(
+                        {
+                            "evidence_id": _next_eid("U"),
+                            "origin": "U",
+                            "uri": None,
+                            "credit": 0.0,
+                            "status": "unavailable",
+                            "source": None,
+                            "relation": None,
+                            "supporting_uri": None,
+                            "call_id": None,
+                            "knowledge_citation": None,
+                        }
+                    )
+                    continue
 
                 if path == "budget_exceeded":
                     u_status, u_reason = "budget_exceeded", "max_calls_per_run_exceeded"
@@ -498,7 +527,17 @@ class LiveScreeningEngine:
             resume_text = candidate_source["text"]
 
             for req_uri, licensed in licensed_tasks:
-                rec = self._infer_one_requirement(resume_text, req_uri, held_map, licensed, run_llm)
+                rec = self._infer_one_requirement(
+                    resume_text,
+                    req_uri,
+                    held_map,
+                    licensed,
+                    run_llm,
+                    occupation_uri=occ_uri,
+                    origin=origin,
+                    cache=inference_cache,
+                    cache_stats=inference_cache_stats,
+                )
                 st = rec["status"]
                 if st == "budget_exceeded":
                     stage_status, stage_reason = "budget_exceeded", "max_calls_per_run_exceeded"
@@ -611,6 +650,7 @@ class LiveScreeningEngine:
             stages_out=stages_out,
             occupation_uri=occ_uri,
             run_llm=run_llm,
+            inference_cache_stats=inference_cache_stats,
         )
 
     def _resolve_one_term(self, term: str, context: str, run_llm) -> dict:
@@ -625,6 +665,16 @@ class LiveScreeningEngine:
                 "confidence": "high",
                 "call_id": None,
             }
+        if run_llm is None or self._knowledge_search is None:
+            reason = (
+                "llm_and_knowledge_unavailable"
+                if run_llm is None and self._knowledge_search is None
+                else "llm_endpoint_unconfigured"
+                if run_llm is None
+                else "knowledge_unavailable"
+            )
+            return {"outcome": "unresolvable", "uri": None, "path": "unavailable", "reason": reason}
+        self._emit_progress("U", "Searching knowledge for an unresolved term")
         passages = self._knowledge_search(term, context, U_TOP_K_PASSAGES)
         if not passages:
             return {
@@ -659,6 +709,7 @@ class LiveScreeningEngine:
                 for i, p in pids.items()
             )
         )
+        self._emit_progress("U", "Resolving an unresolved term with the model")
         try:
             reply, call_id = run_llm.json_call(
                 U_SYSTEM,
@@ -703,6 +754,11 @@ class LiveScreeningEngine:
         held_map: dict[str, str],
         licensed: list[tuple[str, str]],
         run_llm,
+        *,
+        occupation_uri: str | None,
+        origin: str,
+        cache: dict[str, dict],
+        cache_stats: dict[str, int],
     ) -> dict:
         g = self._esco_graph
         ids = {f"e{i}": (u, rel) for i, (u, rel) in enumerate(licensed)}
@@ -716,41 +772,76 @@ class LiveScreeningEngine:
                 for i, (u, rel) in ids.items()
             )
         )
+        schema = t_schema(list(ids))
+        # Full source text guards truncation collisions; the actual prompt binds
+        # held span text, labels, descriptions, ordering, relations and schemas.
+        cache_key = hashlib.sha256(
+            json.dumps(
+                [
+                    SCHEMA_VERSION,
+                    self.config.llm_model,
+                    occupation_uri,
+                    requirement,
+                    resume_text,
+                    T_SYSTEM,
+                    user_prompt,
+                    schema,
+                ],
+                ensure_ascii=False,
+                sort_keys=True,
+            ).encode("utf-8")
+        ).hexdigest()
+        if cache_key in cache:
+            cache_stats["hits"] += 1
+            return dict(cache[cache_key])
+        cache_stats["misses"] += 1
+
+        def remember(record: dict) -> dict:
+            cache[cache_key] = record
+            return dict(record)
+
+        self._emit_progress(origin, "Inferring one licensed requirement with the model")
         try:
             reply, call_id = run_llm.json_call(
                 T_SYSTEM,
                 user_prompt,
-                t_schema(list(ids)),
+                schema,
                 name="inference",
                 max_tokens=200,
             )
         except BudgetExceededError:
-            return {"status": "budget_exceeded", "call_id": None}
+            return remember({"status": "budget_exceeded", "call_id": None})
         except LLMError:
-            return {"status": "model_error", "call_id": None}
+            return remember({"status": "model_error", "call_id": None})
 
-        if not reply.get("supported"):
-            return {"status": "not_supported", "call_id": call_id}
+        if type(reply.get("supported")) is not bool:
+            return remember({"status": "model_error", "call_id": call_id})
+        if reply["supported"] is not True:
+            return remember({"status": "not_supported", "call_id": call_id})
         ev = ids.get(reply.get("evidence_id") or "")
         raw_quote = reply.get("quote") or ""
         if ev is None:
-            return {"status": "rejected_evidence", "call_id": call_id}
+            return remember({"status": "rejected_evidence", "call_id": call_id})
         if not raw_quote.strip():
-            return {
-                "status": "rejected_quote",
+            return remember(
+                {
+                    "status": "rejected_quote",
+                    "supporting_uri": ev[0],
+                    "relation": ev[1],
+                    "call_id": call_id,
+                }
+            )
+        return remember(
+            {
+                "status": "inferred",
+                "uri": requirement,
                 "supporting_uri": ev[0],
                 "relation": ev[1],
+                "raw_quote": raw_quote,
+                "confidence": reply.get("confidence"),
                 "call_id": call_id,
             }
-        return {
-            "status": "inferred",
-            "uri": requirement,
-            "supporting_uri": ev[0],
-            "relation": ev[1],
-            "raw_quote": raw_quote,
-            "confidence": reply.get("confidence"),
-            "call_id": call_id,
-        }
+        )
 
     def _finalize_result(
         self,
@@ -766,6 +857,7 @@ class LiveScreeningEngine:
         stages_out: dict[str, dict],
         occupation_uri: str | None,
         run_llm,
+        inference_cache_stats: dict[str, int],
     ) -> dict:
         accepted = [e for e in evidence_out if e["status"] == "accepted"]
         denominator = sum(req_weights.values())
@@ -835,9 +927,12 @@ class LiveScreeningEngine:
                 "u_context_max_chars": 600,
                 "t_resume_max_chars": 6000,
             },
-            "minilm": {
-                "checkpoint": MINILM_CHECKPOINT,
-                "revision": getattr(self._linker, "resolved_revision", MINILM_REVISION),
+            "minilm": _public_model_identity(getattr(self._linker, "identity", None)),
+            "taggers": {
+                kind: _public_model_identity(
+                    (getattr(self._extractor, "provenance", None) or {}).get(kind)
+                )
+                for kind in ("skill", "knowledge")
             },
             "esco": self._esco_provenance,
             "llm": {
@@ -845,6 +940,7 @@ class LiveScreeningEngine:
                 "calls_used": run_llm.calls_used if run_llm is not None else 0,
                 "failures": run_llm.failures if run_llm is not None else 0,
                 "max_calls_per_run": self.config.max_calls_per_run,
+                "inference_cache": dict(inference_cache_stats),
             },
         }
 

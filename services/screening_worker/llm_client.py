@@ -8,9 +8,10 @@ public results and logs; returns deterministic `call_id`s for auditability.
 import hashlib
 import json
 import time
-import urllib.error
 import urllib.request
 from uuid import uuid4
+
+from jsonschema import validate
 
 
 class LLMError(RuntimeError):
@@ -68,15 +69,10 @@ class OpenAICompatibleClient:
             data=json.dumps(body).encode("utf-8"),
             headers=self._headers(),
         )
-        for attempt in range(3):
-            try:
-                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                    return json.loads(resp.read().decode("utf-8"))
-            except (urllib.error.URLError, OSError, TimeoutError):
-                if attempt == 2:
-                    raise
-                time.sleep(min(2**attempt, 4))
-        raise LLMError("unreachable")
+        # A timeout does not prove the server stopped generation. Retrying here
+        # could duplicate work and exceed the advertised per-run call budget.
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
 
     def json_call(
         self,
@@ -111,6 +107,7 @@ class OpenAICompatibleClient:
             reply = json.loads(content)
             if not isinstance(reply, dict):
                 raise ValueError("LLM JSON reply must be an object")
+            validate(instance=reply, schema=schema)
             usage = out.get("usage") or {}
             self.calls += 1
             self.prompt_tokens += int(usage.get("prompt_tokens") or 0)
@@ -148,9 +145,7 @@ class RunScopedLLMClient:
             raise BudgetExceededError("budget_exceeded")
         self.calls_used += 1
         try:
-            return self._backend.json_call(
-                system, user, schema, name=name, max_tokens=max_tokens
-            )
+            return self._backend.json_call(system, user, schema, name=name, max_tokens=max_tokens)
         except LLMError:
             self.failures += 1
             raise

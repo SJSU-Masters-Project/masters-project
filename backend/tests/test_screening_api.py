@@ -9,16 +9,15 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
+from api.matching_contract import build_candidate_source, build_job_source
+from api.mongo import get_database
+from api.screening_contract import SCHEMA_VERSION, configuration_result
+from api.timeutils import utcnow
 from bson import ObjectId
 from django.conf import settings
 from django.core.management import call_command
 from django.test import override_settings
 from pymongo import IndexModel
-
-from api.matching_contract import build_candidate_source, build_job_source
-from api.mongo import get_database
-from api.screening_contract import SCHEMA_VERSION, configuration_result
-from api.timeutils import utcnow
 from tests.clerk_fixtures import clerk_env, make_token
 from tests.conftest import as_user
 
@@ -503,6 +502,33 @@ def test_create_screening_run_lifecycle_and_atomic_duplicate_protection(api, db,
 
 
 # --- GET /api/v1/me/screening-runs/{run_id} ---
+
+
+def test_public_quotes_strip_unknown_fields_and_embedded_private_metadata(api, db):
+    cand = _ensure_user(api, CANDIDATE_A, "candidate")
+    profile, resume = _seed_profile_and_resume(db, cand)
+    job = _seed_job(db)
+    candidate_source = build_candidate_source(profile, resume)
+    job_source = build_job_source(job)
+    result = _build_live_result(candidate_source, job_source, partial=False)
+    result["evidence"][0]["source"]["raw_cv"] = "PRIVATE_SNAPSHOT_SENTINEL"
+    result["requirements"][0]["source_mentions"][0]["api_key"] = "PRIVATE_KEY_SENTINEL"
+    result["provenance"]["detail"] = "Could not open /Users/private/private.db: missing"
+    run = _seed_screening_run(
+        db,
+        cand_id=cand,
+        job_id=job["_id"],
+        cand_rev=candidate_source["revision"],
+        job_rev=job_source["revision"],
+        result=result,
+    )
+    response = api.get(f"/api/v1/me/screening-runs/{run['_id']}")
+    assert response.status_code == 200
+    assert "PRIVATE_SNAPSHOT_SENTINEL" not in response.text
+    assert "PRIVATE_KEY_SENTINEL" not in response.text
+    assert "/Users/private" not in response.text
+    quote_keys = {"source_kind", "source_id", "text_sha256", "quote", "start", "end"}
+    assert set(response.json()["result"]["evidence"][0]["source"]) == quote_keys
 
 
 def test_get_screening_run_ownership_lifecycle_and_sanitization(api, db):

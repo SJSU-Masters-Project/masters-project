@@ -9,6 +9,7 @@ from api.views import matching as matching_views
 from api.views import me as me_views
 from api.views import profiles as profile_views
 from api.views import resumes as resume_views
+from api.views import screening as screening_views
 
 urlpatterns = [
     # Health at both the legacy and versioned paths.
@@ -70,6 +71,18 @@ urlpatterns = [
         "v1/jobs/<str:job_id>/matches/explanation",
         matching_views.job_match_explanation,
         name="job-match-explanation",
+    ),
+    # Screening v1: model execution stays in the isolated worker.
+    path("v1/me/screening-runs", screening_views.screening_runs, name="screening-runs"),
+    path(
+        "v1/me/screening-runs/<str:run_id>",
+        screening_views.screening_run_detail,
+        name="screening-run-detail",
+    ),
+    path(
+        "v1/me/screening-capabilities",
+        screening_views.screening_capabilities,
+        name="screening-capabilities",
     ),
     # OpenAPI schema and docs.
     path("v1/schema/", SpectacularAPIView.as_view(), name="schema"),

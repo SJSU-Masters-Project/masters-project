@@ -75,7 +75,9 @@ caps = engine.preflight()
 # -> {"schema_version": "screening.v1", "worker_status": "ready"|"partial"|"unavailable",
 #     "stages": {"B": {"status": ..., "reason": ...}, "U": ..., "T": ...}}
 
-result = engine.screen_pair(candidate_source, job_source, job_title="Backend Engineer", trace_id="...")
+result = engine.screen_pair(
+    candidate_source, job_source, job_title="Backend Engineer", trace_id="..."
+)
 ```
 
 ## Running the Worker CLI

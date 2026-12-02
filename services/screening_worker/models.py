@@ -28,6 +28,7 @@ from services.screening_worker.vendor_wscr import (
 
 MINILM_CHECKPOINT = "sentence-transformers/all-MiniLM-L6-v2"
 MINILM_REVISION = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+MODEL_MANIFEST_PATH = Path(__file__).with_name("model_manifest.json")
 
 PINNED_ESCO_SHA256 = {
     "skills.jsonl": "94a8c542e0a739b05f3ce9938737dcc0b92a97d1f7fe593e35d905b293967937",
@@ -44,6 +45,28 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def verify_model_assets(model_dir: Path, model_key: str) -> dict:
+    """Bind model identity to the producer-pinned weights and tokenizer bytes."""
+    manifest = json.loads(MODEL_MANIFEST_PATH.read_text(encoding="utf-8"))
+    identity = manifest[model_key]
+    directory = Path(model_dir)
+    for name, expected in identity["sha256"].items():
+        asset = directory / name
+        if not asset.is_file() or sha256_file(asset) != expected:
+            raise ValueError(f"Model asset verification failed: {model_key}/{name}")
+    # These optional files can override otherwise verified base weights or
+    # tokenization. They are absent from the frozen producer checkpoints.
+    for name in ("added_tokens.json", "adapter_config.json"):
+        if name not in identity["sha256"] and (directory / name).exists():
+            raise ValueError(f"Model asset verification failed: unexpected {model_key}/{name}")
+    return {
+        "checkpoint": identity["checkpoint"],
+        "revision": identity["revision"],
+        "verified": True,
+        "asset_sha256": dict(identity["sha256"]),
+    }
+
+
 class JobBERTTagger:
     """Single SkillSpan JobBERT token-classification tagger (skill or knowledge)."""
 
@@ -56,6 +79,9 @@ class JobBERTTagger:
         batch_size: int = 64,
         local_files_only: bool = True,
     ):
+        if kind not in {"skill", "knowledge"}:
+            raise ValueError("Unknown JobBERT tagger kind")
+        self.identity = verify_model_assets(Path(model_dir), f"jobbert_{kind}")
         import torch
         from transformers import AutoModelForTokenClassification, AutoTokenizer
 
@@ -147,6 +173,10 @@ class DualJobBERTExtractor:
             ),
         ]
 
+    @property
+    def provenance(self) -> dict:
+        return {tagger.kind: dict(tagger.identity) for tagger in self.taggers}
+
     def extract(self, texts: list[str]) -> list[list[Span]]:
         per_tagger = [t.spans(texts) for t in self.taggers]
         return [
@@ -183,7 +213,6 @@ class MiniLMEscoLinker:
             if not model_dir.is_dir():
                 raise FileNotFoundError("Configured SCREENING_MINILM_PATH does not exist.")
             resolved = str(model_dir)
-            self.resolved_revision = MINILM_REVISION
         else:
             resolved = snapshot_download(
                 MINILM_CHECKPOINT,
@@ -191,7 +220,9 @@ class MiniLMEscoLinker:
                 local_files_only=config.local_files_only,
                 cache_dir=config.hf_cache_dir,
             )
-            self.resolved_revision = Path(resolved).name
+
+        self.identity = verify_model_assets(Path(resolved), "minilm")
+        self.resolved_revision = self.identity["revision"]
 
         self.model = SentenceTransformer(
             resolved,

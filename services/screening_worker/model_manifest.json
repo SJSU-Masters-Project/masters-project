@@ -1,0 +1,45 @@
+{
+  "minilm": {
+    "checkpoint": "sentence-transformers/all-MiniLM-L6-v2",
+    "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+    "sha256": {
+      "model.safetensors": "53aa51172d142c89d9012cce15ae4d6cc0ca6895895114379cacb4fab128d9db",
+      "tokenizer_config.json": "acb92769e8195aabd29b7b2137a9e6d6e25c476a4f15aa4355c233426c61576b",
+      "special_tokens_map.json": "303df45a03609e4ead04bc3dc1536d0ab19b5358db685b6f3da123d05ec200e3",
+      "config.json": "953f9c0d463486b10a6871cc2fd59f223b2c70184f49815e7efbcab5d8908b41",
+      "config_sentence_transformers.json": "061ca9d39661d6c6d6de5ba27f79a1cd5770ea247f8d46412a68a498dc5ac9f3",
+      "tokenizer.json": "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037",
+      "sentence_bert_config.json": "fc1993fde0a95c24ec6c022539d41cf6e2f7c9721e5415d6fb6897472a9cd4b7",
+      "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
+      "modules.json": "84e40c8e006c9b1d6c122e02cba9b02458120b5fb0c87b746c41e0207cf642cf",
+      "1_Pooling/config.json": "4be450dde3b0273bb9787637cfbd28fe04a7ba6ab9d36ac48e92b11e350ffc23"
+    },
+    "pin_source": "Immutable producer src/wscr/data/sources.py; same registered byte hashes as matching_worker/minilm_manifest.json"
+  },
+  "jobbert_skill": {
+    "checkpoint": "jjzha/jobbert_skill_extraction",
+    "revision": "a6211b675e287f3a07ffd4834b8182a2b519589b",
+    "sha256": {
+      "config.json": "bbdd76110d0315792ac33823df2cee2f7308389bfd728d245c40d3d5fd8917b9",
+      "model.safetensors": "acf1e9dc03f4ee8d9374734e2252e6976bc79b4e2ee93bc9d5e61b4c7a916e22",
+      "tokenizer.json": "3515d3d55be16f563f5602d9f5e34553ca5e82375c9449a509f06a0076bb6806",
+      "tokenizer_config.json": "d0787856044cc6494127fd83623b5f0ccd2a3641a9afa5a0b67d12fa5c4eeec2",
+      "special_tokens_map.json": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
+      "vocab.txt": "eeaa9875b23b04b4c54ef759d03db9d1ba1554838f8fb26c5d96fa551df93d02"
+    },
+    "pin_source": "Immutable producer src/wscr/data/sources.py; cached HF download metadata commit verified, content matched git-blob SHA1 or safetensors LFS SHA256 ETag"
+  },
+  "jobbert_knowledge": {
+    "checkpoint": "jjzha/jobbert_knowledge_extraction",
+    "revision": "9dea9759b7e290413cb4d92e8cae338affab9be4",
+    "sha256": {
+      "config.json": "bbdd76110d0315792ac33823df2cee2f7308389bfd728d245c40d3d5fd8917b9",
+      "model.safetensors": "ea31238d39c873c67bfc5a99519927e4bea42bd2b037564d40e7bfe5cdefd3ce",
+      "tokenizer.json": "3515d3d55be16f563f5602d9f5e34553ca5e82375c9449a509f06a0076bb6806",
+      "tokenizer_config.json": "d0787856044cc6494127fd83623b5f0ccd2a3641a9afa5a0b67d12fa5c4eeec2",
+      "special_tokens_map.json": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
+      "vocab.txt": "eeaa9875b23b04b4c54ef759d03db9d1ba1554838f8fb26c5d96fa551df93d02"
+    },
+    "pin_source": "Immutable producer src/wscr/data/sources.py; cached HF download metadata commit verified, content matched git-blob SHA1 or safetensors LFS SHA256 ETag"
+  }
+}

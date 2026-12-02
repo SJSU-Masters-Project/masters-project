@@ -34,6 +34,10 @@ def _safe_msg(code: str) -> str:
     return _SAFE_ERRORS.get(code, "Screening run failed.")
 
 
+class _LeaseLost(RuntimeError):
+    """Stop this execution when its claim can no longer authorize writes."""
+
+
 class ScreeningWorker:
     """Single-process screening worker with fenced claims and periodic heartbeat."""
 
@@ -69,10 +73,26 @@ class ScreeningWorker:
 
         # Background heartbeat refresher while inference runs
         stop_hb = threading.Event()
+        lease_lost = threading.Event()
         hb_interval = max(5.0, min(25.0, float(self.config.heartbeat_interval_seconds)))
 
         def _hb_loop():
             while not stop_hb.wait(hb_interval):
+                try:
+                    renewed = self.storage.renew_lease(
+                        run_id, claim_token, lease_seconds=self.config.lease_seconds
+                    )
+                    if not renewed:
+                        lease_lost.set()
+                        return
+                except Exception:
+                    # Without a successful fenced renewal, do not authorize
+                    # additional expensive agent work at the next callback.
+                    lease_lost.set()
+                    logger.warning(
+                        "Lease renewal failed for screening run %s", run_id, exc_info=True
+                    )
+                    return
                 try:
                     self.publish_heartbeat()
                 except Exception:
@@ -153,12 +173,19 @@ class ScreeningWorker:
                 }
 
             # 4. Run live screening with fenced progress updates
+            if lease_lost.is_set():
+                raise _LeaseLost()
             prev_cb = self.engine.progress_callback
 
             def _on_progress(p: dict):
-                self.storage.update_progress(
+                if lease_lost.is_set():
+                    raise _LeaseLost()
+                saved = self.storage.update_progress(
                     run_id, claim_token, p, lease_seconds=self.config.lease_seconds
                 )
+                if not saved:
+                    lease_lost.set()
+                    raise _LeaseLost()
 
             self.engine.progress_callback = _on_progress
             try:
@@ -170,6 +197,9 @@ class ScreeningWorker:
                 )
             finally:
                 self.engine.progress_callback = prev_cb
+
+            if lease_lost.is_set():
+                raise _LeaseLost()
 
             # 5. Determine done vs partial (never advertise partial as done)
             configs = result["configurations"]
@@ -188,6 +218,9 @@ class ScreeningWorker:
                 "stages": result["stages"],
                 "configurations": result["configurations"],
             }
+        except _LeaseLost:
+            logger.warning("Lost fencing lease for screening run %s", run_id)
+            return {"run_id": str(run_id), "status": "lease_lost"}
         except Exception:
             logger.exception("Screening execution failed for run %s", run_id)
             self.storage.mark_terminal(

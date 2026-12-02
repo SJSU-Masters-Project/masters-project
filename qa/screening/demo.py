@@ -14,6 +14,7 @@ substitutes frozen results or mock scores.
 import argparse
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -84,6 +85,7 @@ def main():
     upstream = os.environ.get("SCREENING_LLM_BASE_URL")
     proxy = CountingProxy(upstream).start() if upstream else None
     wenv = {"SCREENING_LLM_BASE_URL": proxy.base_url} if proxy else {}
+    polling_worker = None
     try:
         w = qs.seed_screening_world(stack, cfg, n_jobs=args.jobs, n_candidates=args.candidates)
         OUT.mkdir(exist_ok=True)
@@ -148,6 +150,8 @@ def main():
                     stack.client.post("/v1/me/matching-runs", user=c["user"], body={})
                 cp = stack.run_matching_worker()
                 print(f"matching worker rc={cp.returncode}")
+            # Keep new UI requests executable after the initial demonstration drain.
+            polling_worker = stack.spawn_worker(**wenv)
             users = {k: c["user"][0] for k, c in w["candidates"].items()}
             (OUT / "ui_users.json").write_text(json.dumps(users))
             print("UI_USERS=" + json.dumps(users), flush=True)
@@ -157,6 +161,13 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        if polling_worker and polling_worker.poll() is None:
+            polling_worker.terminate()
+            try:
+                polling_worker.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                polling_worker.kill()
+                polling_worker.wait(timeout=5)
         if proxy:
             proxy.stop()
         stack.stop()
