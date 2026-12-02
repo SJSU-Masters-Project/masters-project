@@ -3,6 +3,7 @@
 Ported from evaluation/skill_graph/explain.py. Preserves honest states:
   - graph_unused: when ResidualScorer gate == 0 (model is pure MiniLM cosine)
   - no_direct_evidence: when (job, candidate) has no direct skill edges
+  - unavailable: when an empty relation prevents native PyG mask initialization
   - ready (experimental): when PyG GNNExplainer executes on direct edges
 
 Mask weights are reported as raw GNNExplainer mask values and are NEVER
@@ -79,6 +80,20 @@ def explain_pair(
         return {
             "explanation_status": "no_direct_evidence",
             "evidence_status": "no_direct_evidence",
+            "evidence_kind": "graph_attribution",
+            "attribution_method": "gnnexplainer",
+            "graph_paths": [],
+        }
+
+    # PyG's heterogeneous GNNExplainer reduces indices.max() for every relation,
+    # including zero-edge relations. Do not omit them to bypass that failure:
+    # SAGEConv's lin_l.bias can contribute even when a relation has no edges,
+    # so omission could explain a different scoring computation. Preserve the
+    # scored graph and report unavailable attribution for this supported input.
+    if any(indices.shape[1] == 0 for indices in edge_index_dict.values()):
+        return {
+            "explanation_status": "unavailable",
+            "evidence_status": "unavailable",
             "evidence_kind": "graph_attribution",
             "attribution_method": "gnnexplainer",
             "graph_paths": [],

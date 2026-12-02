@@ -6,9 +6,25 @@ are Python/Unicode code-point offsets within an individual source's exact text.
 
 import hashlib
 import json
+import os
 
 SCHEMA_VERSION = "matching.v1"
 DEFAULT_MODEL = "minilm_cosine_v1"
+EXPERIMENTAL_GNN_MODEL = "gnn_residual_v1"
+EXPERIMENTAL_GNN_SPEC = {
+    "name": EXPERIMENTAL_GNN_MODEL,
+    "checkpoint": "fold0-s295-mentions.pt",
+    "revision": "3c3fc5f89a09b14a5b746207408df9c44c535c1c",
+    "score_type": "gnn_residual_logit",
+    "experimental": True,
+    "provenance": {
+        "checkpoint_sha256": "3c3fc5f89a09b14a5b746207408df9c44c535c1c47cec67bbfd4ed27dd979e91",
+        "dataset": "Djinni",
+        "fold": 0,
+        "seed": 295,
+        "condition": "mentions",
+    },
+}
 RUN_STATUSES = ("requested", "running", "done", "failed")
 MODEL_SPECS = {
     DEFAULT_MODEL: {
@@ -59,6 +75,11 @@ def fingerprint(value):
 
 
 def model_metadata(name=DEFAULT_MODEL):
+    if (
+        name == EXPERIMENTAL_GNN_MODEL
+        and os.environ.get("MATCHING_ENABLE_EXPERIMENTAL_GNN", "").lower() == "true"
+    ):
+        return json.loads(json.dumps(EXPERIMENTAL_GNN_SPEC))
     if name not in MODEL_SPECS:
         raise ValueError("model_unavailable")
     return dict(MODEL_SPECS[name])
@@ -189,4 +210,17 @@ def validate_evidence(item, sources):
         or source["text"][start:end] != quote
     ):
         raise ValueError("evidence_content_mismatch")
+    return True
+
+
+def validate_explanation_evidence(explanation, sources):
+    """Validate both document quotes and graph source mentions before persistence/read."""
+    try:
+        for item in explanation.get("evidence") or []:
+            validate_evidence(item, sources)
+        for path in explanation.get("graph_paths") or []:
+            for mention in path.get("source_mentions") or []:
+                validate_evidence(mention, sources)
+    except (AttributeError, KeyError, TypeError) as exc:
+        raise ValueError("evidence_shape_invalid") from exc
     return True

@@ -17,7 +17,7 @@ from api.matching_contract import (
     build_job_source,
     job_pool_revision,
     model_metadata,
-    validate_evidence,
+    validate_explanation_evidence,
 )
 from api.mongo import get_database
 from api.repositories import profiles as profiles_repo
@@ -101,14 +101,23 @@ def _check_run_freshness(
     """Verify a done run's candidate and job-pool revisions match current live state."""
     if run_doc.get("status") != "done" or not run_doc.get("job_pool_revision"):
         return False, None, {}, {}
+    # A completion marker is insufficient when a write was lost or later damaged.
+    # Check the unfiltered set before filters/pagination can hide a missing row.
+    expected_count = run_doc.get("result_count")
+    pair_scope = {"run_id": run_doc["_id"], "candidate_user_id": run_doc["candidate_user_id"]}
+    if (
+        not isinstance(expected_count, int)
+        or expected_count < 0
+        or _scores().count_documents(pair_scope) != expected_count
+    ):
+        return False, None, {}, {}
     try:
         cand_source = load_candidate_source(run_doc["candidate_user_id"])
         jobs_by_id, job_sources_by_id, pool_rev = load_open_jobs_state()
     except SourceUnavailable:
         return False, None, {}, {}
-    if (
-        cand_source["revision"] != run_doc.get("candidate_revision")
-        or pool_rev != run_doc.get("job_pool_revision")
+    if cand_source["revision"] != run_doc.get("candidate_revision") or pool_rev != run_doc.get(
+        "job_pool_revision"
     ):
         return False, None, {}, {}
     return True, cand_source, jobs_by_id, job_sources_by_id
@@ -249,10 +258,9 @@ def list_candidate_matches(
 
     filtered_pairs: list[tuple[dict, dict]] = []
     for score_doc in score_docs:
-        if (
-            score_doc.get("candidate_revision") != cand_source["revision"]
-            or score_doc.get("model") != run_doc.get("model")
-        ):
+        if score_doc.get("candidate_revision") != cand_source["revision"] or score_doc.get(
+            "model"
+        ) != run_doc.get("model"):
             return run_doc, "stale", [], 0
 
         job = jobs_by_id.get(score_doc["job_id"])
@@ -335,10 +343,9 @@ def get_candidate_explanation(
         raise ValueError("matching_result_stale")
 
     sources = cand_source["sources"] + [job_source]
-    for item in expl_doc.get("evidence") or []:
-        try:
-            validate_evidence(item, sources)
-        except ValueError:
-            raise ValueError("matching_evidence_invalid") from None
+    try:
+        validate_explanation_evidence(expl_doc, sources)
+    except ValueError:
+        raise ValueError("matching_evidence_invalid") from None
 
     return run_doc, "ready", expl_doc

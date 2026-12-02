@@ -119,6 +119,42 @@ def test_gnn_explainer_reports_no_direct_evidence_when_no_edges():
 
 
 @pytest.mark.parametrize("weighted", [False, True])
+@pytest.mark.parametrize("evidence_kind", ["job", "candidate"])
+def test_gnn_explainer_reports_unavailable_for_partial_empty_relations(weighted, evidence_kind):
+    model = ResidualScorer(
+        in_channels=16, hidden=8, layers=2, dropout=0.0, bound=0.1, weighted=weighted
+    ).eval()
+    with torch.no_grad():
+        model.gate.fill_(0.35)
+    for param in model.parameters():
+        param.requires_grad_(False)
+
+    graph = _tiny_graph(with_edges=True, weighted=weighted)
+    empty_relations = RELATIONS[2:] if evidence_kind == "job" else RELATIONS[:2]
+    for relation in empty_relations:
+        graph["edge_index_dict"][relation] = torch.empty((2, 0), dtype=torch.long)
+        if graph["edge_weight_dict"] is not None:
+            graph["edge_weight_dict"][relation] = torch.empty(0)
+    with torch.no_grad():
+        before = model.score_all(
+            graph["x_dict"], graph["edge_index_dict"], graph["edge_weight_dict"]
+        ).clone()
+
+    result = explain_pair(model=model, graph=graph, job_idx=0, epochs=2)
+
+    assert result["explanation_status"] == "unavailable"
+    assert result["evidence_status"] == "unavailable"
+    assert result["evidence_kind"] == "graph_attribution"
+    assert result["attribution_method"] == "gnnexplainer"
+    assert result["graph_paths"] == []
+    with torch.no_grad():
+        after = model.score_all(
+            graph["x_dict"], graph["edge_index_dict"], graph["edge_weight_dict"]
+        )
+    assert torch.equal(before, after)
+
+
+@pytest.mark.parametrize("weighted", [False, True])
 def test_gnn_explainer_executes_real_pyg_masks_and_deletion_probe(weighted):
     torch.manual_seed(11)
     model = ResidualScorer(

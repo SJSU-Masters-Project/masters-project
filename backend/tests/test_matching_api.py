@@ -9,10 +9,6 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from bson import ObjectId
-from django.core.management import call_command
-from django.test import override_settings
-
 from api.matching_contract import (
     DEFAULT_MODEL,
     DEFAULT_SCORING_CONFIG,
@@ -23,6 +19,9 @@ from api.matching_contract import (
     model_metadata,
 )
 from api.timeutils import utcnow
+from bson import ObjectId
+from django.core.management import call_command
+from django.test import override_settings
 from tests.clerk_fixtures import clerk_env, make_token
 from tests.conftest import as_user
 
@@ -911,3 +910,64 @@ def test_no_model_or_worker_imports_in_http_modules():
             src = fh.read()
         for name in forbidden:
             assert name not in src, f"Forbidden import {name!r} in {mod.__name__}"
+
+
+def test_incomplete_done_score_set_is_hidden_in_status_matches_and_explanation(api, db):
+    cand = _ensure_user(api, CANDIDATE_A, "candidate")
+    profile, resume = _seed_profile_and_resume(db, cand)
+    job = _seed_job(db)
+    run = _seed_completed_run(
+        db,
+        candidate_user_id=cand,
+        cand_source=build_candidate_source(profile, resume),
+        open_jobs=[job],
+        scored_jobs=[(job, 0.5, 1, None)],
+    )
+    db.match_scores.delete_one({"run_id": run["_id"]})
+    detail = api.get(f"/api/v1/me/matching-runs/{run['_id']}")
+    assert detail.json()["status"] == "stale"
+    matches = api.get(f"/api/v1/me/matches?run_id={run['_id']}")
+    assert matches.json()["status"] == "stale"
+    assert matches.json()["items"] == []
+    explanation = api.get(
+        f"/api/v1/matches/explanation?run_id={run['_id']}&job_id={job['_id']}&candidate_id={cand}"
+    )
+    assert explanation.status_code == 409
+    assert explanation.json()["error"]["code"] == "matching_result_stale"
+
+
+def test_experimental_gnn_is_explicitly_opted_in_and_has_pinned_identity(api, db, monkeypatch):
+    cand = _ensure_user(api, CANDIDATE_A, "candidate")
+    _seed_profile_and_resume(db, cand)
+    monkeypatch.setenv("MATCHING_ENABLE_EXPERIMENTAL_GNN", "true")
+    response = api.post("/api/v1/me/matching-runs", {"model": "gnn_residual_v1"}, format="json")
+    assert response.status_code == 202
+    meta = response.json()["model"]
+    assert meta["name"] == "gnn_residual_v1"
+    assert meta["experimental"] is True
+    assert meta["provenance"]["checkpoint_sha256"] == (
+        "3c3fc5f89a09b14a5b746207408df9c44c535c1c47cec67bbfd4ed27dd979e91"
+    )
+
+
+def test_graph_path_quotes_are_validated_before_returning_an_explanation(api, db):
+    cand = _ensure_user(api, CANDIDATE_A, "candidate")
+    profile, resume = _seed_profile_and_resume(db, cand)
+    job = _seed_job(db)
+    run = _seed_completed_run(
+        db,
+        candidate_user_id=cand,
+        cand_source=build_candidate_source(profile, resume),
+        open_jobs=[job],
+        scored_jobs=[(job, 0.5, 1, None)],
+    )
+    scope = {"run_id": run["_id"], "job_id": job["_id"]}
+    quote = dict(db.explanations.find_one(scope)["evidence"][0])
+    quote["quote"] = "POISONED-GRAPH-QUOTE"
+    db.explanations.update_one(scope, {"$set": {"graph_paths": [{"source_mentions": [quote]}]}})
+    response = api.get(
+        f"/api/v1/matches/explanation?run_id={run['_id']}&job_id={job['_id']}&candidate_id={cand}"
+    )
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "matching_evidence_invalid"
+    assert "POISONED-GRAPH-QUOTE" not in response.content.decode()

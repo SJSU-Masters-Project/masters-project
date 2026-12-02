@@ -23,4 +23,5 @@ from api.matching_contract import (  # noqa: E402, F401
     model_metadata,
     text_hash,
     validate_evidence,
+    validate_explanation_evidence,
 )

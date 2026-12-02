@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from api.errors import ApiError
 from api.events import emit_event
 from api.ids import parse_object_id
-from api.matching_contract import DEFAULT_MODEL, MODEL_SPECS, SourceUnavailable
+from api.matching_contract import DEFAULT_MODEL, SourceUnavailable, model_metadata
 from api.pagination import parse_page_params
 from api.permissions import IsCandidate
 from api.repositories import matching as matching_repo
@@ -52,13 +52,15 @@ def _parse_run_request_model(data) -> str:
             "The request data is invalid.",
             {"model": ["Must be a string."]},
         )
-    if model not in MODEL_SPECS:
+    try:
+        model_metadata(model)
+    except ValueError:
         raise ApiError(
             400,
             "model_unavailable",
             "Requested model is not available.",
             {"model": model},
-        )
+        ) from None
     return model
 
 
@@ -187,9 +189,7 @@ class MeMatchesView(APIView):
     def get(self, request):
         page = parse_page_params(request.query_params)
         run_id = request.query_params.get("run_id") or None
-        filters = {
-            k: request.query_params.get(k) for k in ("q", "employment_type", "work_mode")
-        }
+        filters = {k: request.query_params.get(k) for k in ("q", "employment_type", "work_mode")}
         try:
             run_doc, status, pairs, total = matching_repo.list_candidate_matches(
                 request.user.user_id,

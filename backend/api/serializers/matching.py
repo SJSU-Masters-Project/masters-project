@@ -10,6 +10,8 @@ class ModelMetadataOut(serializers.Serializer):
     checkpoint = serializers.CharField()
     revision = serializers.CharField()
     score_type = serializers.CharField()
+    experimental = serializers.BooleanField(required=False)
+    provenance = serializers.DictField(required=False)
 
 
 class RunErrorOut(serializers.Serializer):

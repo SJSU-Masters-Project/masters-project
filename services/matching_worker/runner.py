@@ -18,6 +18,7 @@ from services.matching_worker.contract import (
     build_candidate_source,
     build_job_source,
     job_pool_revision,
+    validate_explanation_evidence,
 )
 from services.matching_worker.evidence import build_document_evidence
 from services.matching_worker.minilm import MiniLMScorer
@@ -163,6 +164,10 @@ class MatchingWorker:
 
         # 4. Run actual inference (or complete cleanly with 0 results if job pool is empty)
         try:
+            requested_meta = run.get("model_metadata") or {}
+            if model_key == "gnn_residual_v1" and requested_meta.get("revision"):
+                if scorer.metadata["revision"] != requested_meta["revision"]:
+                    raise ValueError("Configured GNN checkpoint differs from requested pin.")
             job_texts = [job_source["text"] for _, job_source in job_entries]
             if hasattr(scorer, "score_and_explain"):
                 raw_scores, extra_explanations = scorer.score_and_explain(
@@ -216,6 +221,8 @@ class MatchingWorker:
                     ev = extra_explanations[idx]
                 else:
                     ev = build_document_evidence(candidate_source, job_source)
+
+                validate_explanation_evidence(ev, candidate_source["sources"] + [job_source])
 
                 score_doc = {
                     "schema_version": SCHEMA_VERSION,
