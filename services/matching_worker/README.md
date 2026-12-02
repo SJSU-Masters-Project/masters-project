@@ -15,6 +15,14 @@ Model and ML dependencies live strictly in this worker and are never imported du
 
 Unavailable or unknown models fail cleanly with `error.code="model_unavailable"` and never fall back to MiniLM.
 
+### P1: `gnn_residual_v1` (optional, experimental)
+- **Architecture**: Inductive heterogeneous GraphSAGE (`SAGEConv` or section-weighted `WeightedSAGEConv`) bounded residual over frozen MiniLM cosine (`ResidualScorer`).
+- **Activation**: Enabled **only** when `MATCHING_GNN_CHECKPOINT`, `MATCHING_GNN_ESCO_PATH`, and `MATCHING_GNN_TAGGER_DIR` (or equivalent CLI flags) are explicitly configured and exist on disk. If not configured, requests for `gnn_residual_v1` fail cleanly with `model_unavailable` (never silently falling back to MiniLM).
+- **New-input inference**: Builds a fresh job-skill-candidate heterogeneous graph on current inputs using frozen MiniLM node features, local JobBERT skill/knowledge taggers, and ESCO linking — never reusing stored training score matrices.
+- **Attribution**: Executes real PyG `GNNExplainer` (`evidence_kind="graph_attribution"`, `attribution_method="gnnexplainer"`) with an edge-deletion faithfulness probe. Preserves truthful `graph_unused` (when residual gate is 0.0) and `no_direct_evidence` states. Raw edge mask weights are explicitly flagged `experimental: true` and are never labelled as percentage score contributions or causal proof.
+- **Provenance**: Records checkpoint filename, SHA-256, `model_type`, `weighted`, `layers`, `bound`, `gate`, `fold`, `seed`, `condition`, and `best_epoch` in `score_runs.model_metadata.provenance`.
+- **Coordinator note**: Registering `gnn_residual_v1` in `backend/api/matching_contract.py` `MODEL_SPECS` is coordinator-owned (Agent 1).
+
 ## Setup
 
 Create a dedicated worker virtual environment (separate from Django's lightweight requirements):
@@ -60,6 +68,10 @@ PYTHONPATH=. python -m services.matching_worker --poll-interval 2.0
 | `MATCHING_MINILM_PATH` | unset | Optional local path to pinned MiniLM snapshot |
 | `HF_HUB_CACHE` | unset | Optional HuggingFace cache directory |
 | `MATCHING_TORCH_THREADS` | `2` | CPU thread cap for PyTorch |
+| `MATCHING_GNN_CHECKPOINT` | unset | Optional path to a P1 `ResidualScorer` `.pt` checkpoint |
+| `MATCHING_GNN_ESCO_PATH` | unset | Optional path to ESCO `skills.jsonl` vocabulary |
+| `MATCHING_GNN_TAGGER_DIR` | unset | Optional directory with `jobbert_skill_extraction` and `jobbert_knowledge_extraction` |
+| `MATCHING_GNN_EXPLAINER_EPOCHS` | `60` | PyG `GNNExplainer` optimization epochs per pair |
 
 ## Running Tests
 

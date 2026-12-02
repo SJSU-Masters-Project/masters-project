@@ -54,6 +54,30 @@ def build_parser() -> argparse.ArgumentParser:
         help="Allow HuggingFace Hub network downloads if checkpoint is not cached locally.",
     )
     parser.add_argument(
+        "--gnn-checkpoint",
+        type=str,
+        default=None,
+        help="Optional local path to a ResidualScorer/SkillGraphScorer .pt checkpoint (P1).",
+    )
+    parser.add_argument(
+        "--gnn-esco-path",
+        type=str,
+        default=None,
+        help="Optional local path to ESCO skills.jsonl vocabulary (P1).",
+    )
+    parser.add_argument(
+        "--gnn-tagger-dir",
+        type=str,
+        default=None,
+        help="Optional local directory containing JobBERT skill/knowledge taggers (P1).",
+    )
+    parser.add_argument(
+        "--gnn-explainer-epochs",
+        type=int,
+        default=None,
+        help="PyG GNNExplainer optimization epochs per pair (P1).",
+    )
+    parser.add_argument(
         "--log-level",
         type=str,
         default="INFO",
@@ -85,6 +109,14 @@ def main(argv: list[str] | None = None) -> int:
         overrides["hf_cache_dir"] = args.hf_cache_dir
     if args.allow_network:
         overrides["local_files_only"] = False
+    if args.gnn_checkpoint is not None:
+        overrides["gnn_checkpoint_path"] = args.gnn_checkpoint
+    if args.gnn_esco_path is not None:
+        overrides["gnn_esco_path"] = args.gnn_esco_path
+    if args.gnn_tagger_dir is not None:
+        overrides["gnn_tagger_dir"] = args.gnn_tagger_dir
+    if args.gnn_explainer_epochs is not None:
+        overrides["gnn_explainer_epochs"] = args.gnn_explainer_epochs
     if overrides:
         config = replace(config, **overrides)
 

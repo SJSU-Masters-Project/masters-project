@@ -8,6 +8,7 @@ succeed.
 
 import logging
 import math
+from pathlib import Path
 
 from services.matching_worker.config import WorkerConfig
 from services.matching_worker.contract import (
@@ -54,7 +55,23 @@ class MatchingWorker:
     ):
         self.storage = storage
         self.config = config
-        self.scorers = scorers if scorers is not None else {DEFAULT_MODEL: MiniLMScorer(config)}
+        if scorers is not None:
+            self.scorers = scorers
+        else:
+            minilm = MiniLMScorer(config)
+            registry: dict = {DEFAULT_MODEL: minilm}
+            if (
+                config.gnn_checkpoint_path
+                and config.gnn_esco_path
+                and config.gnn_tagger_dir
+                and Path(config.gnn_checkpoint_path).is_file()
+                and Path(config.gnn_esco_path).is_file()
+                and Path(config.gnn_tagger_dir).is_dir()
+            ):
+                from services.matching_worker.gnn.scorer import GNN_MODEL_KEY, GNNResidualScorer
+
+                registry[GNN_MODEL_KEY] = GNNResidualScorer(config, minilm_scorer=minilm)
+            self.scorers = registry
 
     def process_next_run(self) -> dict | None:
         """Claim and execute at most one requested run. Returns summary dict or None if idle."""
