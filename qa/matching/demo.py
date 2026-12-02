@@ -36,13 +36,18 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", default="careers_matching_qa_demo")
     ap.add_argument("--keep-serving", action="store_true")
+    ap.add_argument("--candidates", type=int, default=1)
+    ap.add_argument("--port", type=int, default=0, help="fixed API port (default: free port)")
     args = ap.parse_args()
     cfg = q.Config()
     stack = q.Stack(cfg, args.db, OUT / f"demo-{int(time.time())}")
+    if args.port:
+        stack.port = args.port
+        stack.client = q.Client(f"http://127.0.0.1:{args.port}/api")
     stack.drop_db()  # only ever this dedicated demo database
     stack.start()
     try:
-        w = q.seed_world(stack, cfg, n_jobs=8, n_candidates=1)
+        w = q.seed_world(stack, cfg, n_jobs=8, n_candidates=args.candidates)
         cand = w.candidates["A"]
         OUT.mkdir(exist_ok=True)
         (OUT / "demo-id-map.json").write_text(json.dumps(w.id_map, indent=2))
@@ -90,7 +95,14 @@ def main():
         print(f"\ncandidate_revision changed: {rev1[:12]} -> {rev2[:12]}  ({rev1 != rev2})")
 
         if args.keep_serving:
-            print("\nServing; Ctrl-C to stop.")
+            users = {}
+            for label, c in w.candidates.items():
+                if label != "A":  # give every extra candidate a completed run too
+                    q.run_and_wait(stack, c["user"])
+                users[label] = c["user"][0]
+            (OUT / "ui_users.json").write_text(json.dumps(users))
+            print("UI_USERS=" + json.dumps(users), flush=True)
+            print("\nServing; Ctrl-C to stop.", flush=True)
             while True:
                 time.sleep(3600)
     except KeyboardInterrupt:

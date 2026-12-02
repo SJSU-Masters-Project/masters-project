@@ -16,3 +16,14 @@ source qa/matching/local_env.sh
   Resume/job edits are pure reorderings of original Djinni text.
 - Fault injection (tampering with stored rows) proves reader defences; worker output under test is always real.
 - Native Djinni ids live in `djinni_import_map` and are never used as portal ids.
+
+## Browser check of the real CareerMatch / View fit page
+The real app needs a Clerk sign-in, so `ui_harness/` is a QA-only Vite entry that renders the REAL
+`CareerMatchPage` (real `api.js`, real API, real worker data) and replaces ONLY `session.jsx` (Clerk
+shell) with a stub that sends the dev bearer token. A bar lets you switch between seeded candidates.
+```bash
+"$QA_BACKEND_PY" qa/matching/demo.py --keep-serving --candidates 2 --port 8765 &   # prints UI_USERS=...
+export QA_API=http://127.0.0.1:8765 QA_UI_PORT=5199 QA_UI_USERS='{"A":"<emailA>","B":"<emailB>"}'
+(cd "$QA_REPO/frontend" && npx vite --config "$PWD_OF_REPO/qa/matching/ui_harness/vite.config.mjs")
+```
+This is not a Clerk/production auth test.
