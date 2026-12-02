@@ -3,11 +3,14 @@ services:
     # A single-node replica set with Atlas Search: transactions (used by the screening queue) and $search.
     image: mongodb/mongodb-atlas-local:8.0.38-20261124T121746Z@sha256:7320595f400f078dd2535732e4e046b5a32d84fdc66cd483e210e6fc02aeddaa
     container_name: careers-mongo
+    hostname: careers-mongo  # the replica set records this name; a fixed one survives recreating the container
     environment:
       # Lets MongoDB 8.0 start on Linux kernels 6.19 to 7.0.13 (SERVER-121912); harmless elsewhere.
       GLIBC_TUNABLES: glibc.pthread.rseq=1
     ports:
       - "27017:27017"
+    ulimits:
+      nofile: {soft: 64000, hard: 64000}  # MongoDB's recommended open-file limit
     volumes:
       - mongo-data:/data/db
     # The image has its own health check. Connect with directConnection=true, for example

@@ -12,7 +12,8 @@ every prompt the study answered twice with different replies and every call that
     resolutions.parquet, inferences.parquet   the study's agent U and agent T records for those resumes and pairs
     scores.parquet                            the study's four scores for each pair
     t_replies.jsonl                           agent T replies keyed by prompt hash, for every call those pairs made
-    u_calls.jsonl                             agent U calls of those resumes: term, context, passages and reply
+    u_calls.jsonl                             agent U calls of those resumes: term, context, passages, reply, and
+                                              the skill label and passage title the reply chose
 
 Agent T prompts are rebuilt with the ported code to find their logged replies, so a prompt the port builds
 differently from the study has no reply and the build stops. Running it twice gives byte-identical files.
@@ -35,6 +36,7 @@ OUT = Path(__file__).resolve().parents[1] / "fixtures" / "parity"
 N_JOBS, PER_JOB = 5, 10
 U_PROMPT = re.compile(r"<term>(.*?)</term>\n<context>(.*?)</context>\n", re.S)
 PASSAGE = re.compile(r'<passage id="p\d+" title="(.*?)">(.*?)</passage>', re.S)
+SKILL = re.compile(r'<skill id="(s\d+)">(.*?): ', re.S)
 
 
 def read_calls(path):
@@ -185,8 +187,13 @@ def main(run, out=OUT):
             c = calls[h]
             term, context = U_PROMPT.match(c["user"]).groups()
             passages = [{"title": t, "lead": lead} for t, lead in PASSAGE.findall(c["user"])]
+            skills = dict(SKILL.findall(c["user"]))
+            reply = c["reply"] or {}
+            chosen = {"skill": skills.get(reply.get("esco_id") or ""),
+                      "passage": passages[int(reply["passage_id"][1:])]["title"]
+                      if (reply.get("passage_id") or "").startswith("p") else None}
             f.write(json.dumps({"hash": h, "term": term, "context": context, "passages": passages,
-                                "reply": c["reply"], "usage": c["usage"]}, sort_keys=True) + "\n")
+                                "reply": c["reply"], "chosen": chosen, "usage": c["usage"]}, sort_keys=True) + "\n")
     print(f"{len(pair_df)} pairs, {len(pids)} resumes, {len(chosen_jobs)} jobs, {len(t_hashes)} agent T calls, "
           f"{sum(1 for _ in open(out / 'u_calls.jsonl'))} agent U calls -> {out}")
 

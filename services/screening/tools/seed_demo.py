@@ -19,21 +19,32 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from pathlib import Path
 
 import docx
 
-from screening.recorded import REPLAY
 from screening.settings import is_development
 
 API = "http://localhost:8000"
+FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "parity"  # TalentCLEF texts, CC BY 4.0
 EMPLOYER = "demo.employer@example.com"
-MAIN_CANDIDATE = ("demo.candidate@example.com", "10004")
+MAIN_CANDIDATE = ("demo.candidate@example.com", "10015")
 JOBS = {  # TalentCLEF job id -> candidates (resume ids) who apply
-    "32447": ["10387", "10687", "14887", "5437", "9483", "13884"],
-    "29243": ["6964", "3100", "17635", "21650"],
+    "32447": ["10387", "10687", "14640", "9483", "17658", "19021"],
+    "37020": ["11525", "14802", "14123", "18064"],
 }
-LATER = {"36044": ["7720", "15736", "1708", "13884", "20241"]}  # posted during the demo, then --apply
-JOB_SKILLS = {"32447": ["HVAC design", "AutoCAD"], "29243": ["SQL", "Data analysis"]}
+LATER = {"36044": ["3207", "3487", "1575", "4303", "988"]}  # posted during the demo, then --apply
+JOB_SKILLS = {"32447": ["HVAC design", "AutoCAD"], "37020": ["budget management", "facility management"]}
+
+
+def resume_text(resume_id):
+    import pandas as pd
+    return pd.read_parquet(FIXTURE / "resumes.parquet").set_index("id").text[resume_id]
+
+
+def job_texts():
+    import pandas as pd
+    return pd.read_parquet(FIXTURE / "jobs.parquet").set_index("id").text
 
 
 def call(method, path, email, role, body=None, form=None):
@@ -68,7 +79,7 @@ def as_docx(text):
 
 
 def upload(email, resume_id):
-    text = (REPLAY / "corpus" / resume_id).read_text(encoding="utf-8")
+    text = resume_text(resume_id)
     call("GET", "/me", email, "candidate")
     first = text.strip().split("\n")[0].strip()
     profile = {"personal": {"fullName": first}}
@@ -92,9 +103,8 @@ def wait_for(fn, what, timeout=600):
 def main():
     if not is_development():
         sys.exit("refused: the demo seed runs only in a local or test environment")
-    import pandas as pd
 
-    jobs = pd.read_parquet(REPLAY / "jobs.parquet").set_index("id").text
+    jobs = job_texts()
     call("GET", "/me", EMPLOYER, "employer")
     try:
         call("POST", "/companies", EMPLOYER, "employer", body={"name": "Demo Engineering Group", "website": "https://example.com"})
@@ -127,12 +137,11 @@ def main():
 
 
 def reset():
-    import pandas as pd
 
     from screening.settings import database
 
     db = database()
-    texts = pd.read_parquet(REPLAY / "jobs.parquet").set_index("id").text
+    texts = job_texts()
     for tc_job in LATER:
         title = texts[tc_job].strip().split("\n")[0].strip()
         for job in db.jobs.find({"title": title}):
@@ -160,9 +169,8 @@ def reset():
 
 
 def apply_later(tc_job):
-    import pandas as pd
 
-    text = pd.read_parquet(REPLAY / "jobs.parquet").set_index("id").text[tc_job]
+    text = job_texts()[tc_job]
     title = text.strip().split("\n")[0].strip()
     jobs = call("GET", "/jobs?limit=100", EMPLOYER, "employer")["items"]
     job = next(j for j in jobs if j["title"] == title)
@@ -180,15 +188,11 @@ if __name__ == "__main__":
     if not is_development():
         sys.exit("refused: the demo seed runs only in a local or test environment")
     if "--docx" in sys.argv:
-        from pathlib import Path
-
         out = Path(sys.argv[sys.argv.index("--docx") + 1])
         out.mkdir(parents=True, exist_ok=True)
         rid = MAIN_CANDIDATE[1]
-        (out / f"resume_{rid}.docx").write_bytes(as_docx((REPLAY / "corpus" / rid).read_text(encoding="utf-8")))
-        import pandas as pd
-
-        (out / "job_36044.txt").write_text(pd.read_parquet(REPLAY / "jobs.parquet").set_index("id").text["36044"])
+        (out / f"resume_{rid}.docx").write_bytes(as_docx(resume_text(rid)))
+        (out / "job_36044.txt").write_text(job_texts()["36044"])
     elif "--reset" in sys.argv:
         reset()
     elif "--apply" in sys.argv:

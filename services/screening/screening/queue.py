@@ -35,6 +35,10 @@ class Superseded(Exception):
     """A newer revision or version exists; the task ends `done` with outcome `superseded`."""
 
 
+class VersionSuperseded(Superseded):
+    """The task's pipeline version is no longer active."""
+
+
 def now():
     return datetime.now(UTC)
 
@@ -185,7 +189,7 @@ def complete(db, task, write):
         if not owner_is_live(db, task, session):
             raise Cancelled(task["_id"])
         if task["kind"] in VERSIONED and active_version(db, session) != task["pipeline_version"]:
-            raise Superseded(task["_id"])
+            raise VersionSuperseded(task["_id"])
         _touch_owner(db, task, session)
         outcome = write(session)
         _finish(db, task, session, outcome)
@@ -199,9 +203,45 @@ def complete(db, task, write):
         except Cancelled:
             _end(db, task, "cancelled")
             return "cancelled"
+        except VersionSuperseded:
+            _end(db, task, "done", "superseded")
+            requeue = ON_VERSION_SUPERSEDED.get(task["kind"])
+            if requeue:
+                requeue(db, task)
+            return "superseded"
         except Superseded:
             _end(db, task, "done", "superseded")
             return "superseded"
+
+
+# kind -> fn(db, task): re-enqueue at the active version when the result is still missing there (rule 6)
+ON_VERSION_SUPERSEDED = {}
+
+
+def step(db, task, write):
+    """One batch of a batched task (rule 11): `write(session)` and the progress it returns are written in one
+    transaction conditional on the lease token, and the renewal cap restarts. Returns the new progress, or None
+    when the lease was lost or the task was superseded (it has then ended)."""
+    def txn(session):
+        _claim(db, task, session)
+        if task["kind"] in VERSIONED and active_version(db, session) != task["pipeline_version"]:
+            raise VersionSuperseded(task["_id"])
+        progress = write(session)
+        db.tasks.update_one({"_id": task["_id"]}, [{"$set": {"progress": progress, "leased_at": "$$NOW",
+                                                              "updated_at": "$$NOW"}}], session=session)
+        return progress
+
+    with db.client.start_session() as s:
+        try:
+            progress = s.with_transaction(txn)
+        except StaleLease:
+            return None
+        except Superseded:
+            _end(db, task, "done", "superseded")
+            return None
+    task["progress"] = progress
+    task["leased_at"] = db.tasks.find_one({"_id": task["_id"]}, {"leased_at": 1})["leased_at"]
+    return progress
 
 
 def _end(db, task, status, outcome=None):

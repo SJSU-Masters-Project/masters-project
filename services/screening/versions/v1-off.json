@@ -49,7 +49,8 @@
   },
   "token_limits": {
     "u": 120,
-    "t": 200
+    "t": 200,
+    "profile": 1000
   },
   "knowledge": null,
   "llm": null,

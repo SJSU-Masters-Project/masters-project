@@ -47,6 +47,8 @@ class Fake:
     def __call__(self, req, timeout):
         assert timeout == 60
         if req.get_method() == "GET":
+            if req.full_url.endswith("/models"):
+                return Resp(200, {"data": [{"id": "Qwen/Qwen3-14B-AWQ"}]})
             payload = self.endpoints if req.full_url.endswith("/endpoints") else self.zdr
             return Resp(200, payload)
         self.sent.append((dict(req.header_items()), json.loads(req.data)))
@@ -90,6 +92,9 @@ def test_vllm_request_carries_the_study_settings_and_no_routing_fields():
     _, body = fake.sent[0]
     assert body["chat_template_kwargs"] == {"enable_thinking": False} and body["seed"] == 13
     assert not {"provider", "service_tier", "reasoning"} & set(body)
+    other = Gateway({"provider": "vllm", "model": "Qwen/Qwen3-14B", "url": "http://gpu:8000/v1"}, opener=Fake())
+    with pytest.raises(Outage, match="does not serve"):  # the self-hosted server must serve the pinned build
+        other.check_endpoint()
 
 
 def test_a_reply_from_another_provider_or_tier_is_discarded():

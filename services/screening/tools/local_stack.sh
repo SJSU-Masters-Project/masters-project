@@ -6,8 +6,10 @@
 #   tools/local_stack.sh stop       # stop the API, worker and portal (MongoDB keeps running)
 #
 # Needs: Docker (or Colima), uv, a Python environment with the backend's requirements (BACKEND_PYTHON, default
-# python3) and Node. The default version, v1-demo, answers the agents' questions from the recorded run under
-# .data/replay; then load the demo data with tools/seed_demo.py.
+# python3) and Node. The default version, v1-dev, runs the agents against the stand-in LLM endpoint
+# (screening.fake_llm, which answers from the study's own decisions in the parity fixture) and the development
+# Wikipedia snapshot; SCREENING_VERSION=v1-off runs with the agents off. Then load demo data with
+# tools/seed_demo.py.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 REPO=$(pwd)
@@ -31,12 +33,20 @@ BACKEND_PYTHON=${BACKEND_PYTHON:-python3}
 docker compose up -d mongo >/dev/null
 until [[ "$(docker inspect -f '{{.State.Health.Status}}' careers-mongo 2>/dev/null)" == healthy ]]; do sleep 2; done
 
+VERSION=${SCREENING_VERSION:-v1-dev}
+export LLM_URL="${LLM_URL:-http://127.0.0.1:8090/v1}" OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-local}"
+
 (cd backend && "$BACKEND_PYTHON" manage.py ensure_indexes >/dev/null)
 (cd "$SVC" && uv run python -m screening.versions show | grep -q '"active": null' \
-  && uv run python -m screening.versions bootstrap v1-off && uv run python -m screening.versions dev-activate "${SCREENING_VERSION:-v1-demo}") || true
+  && uv run python -m screening.versions bootstrap v1-off) || true
+if [[ $VERSION == v1-dev ]]; then
+  (cd "$SVC" && uv run python tools/dev_knowledge.py >/dev/null)
+  (cd "$SVC" && nohup uv run python -m screening.fake_llm --port 8090 >"$LOGS/llm.log" 2>&1 & echo $! >"$PIDS/llm.pid")
+fi
+(cd "$SVC" && uv run python -m screening.versions dev-activate "$VERSION" >/dev/null)
 
 (cd backend && nohup "$BACKEND_PYTHON" manage.py runserver 8000 >"$LOGS/api.log" 2>&1 & echo $! >"$PIDS/api.pid")
-(cd "$SVC" && SCREENING_VERSION="${SCREENING_VERSION:-v1-demo}" nohup uv run python -m screening.worker \
+(cd "$SVC" && SCREENING_VERSION="$VERSION" nohup uv run python -m screening.worker \
   >"$LOGS/worker.log" 2>&1 & echo $! >"$PIDS/worker.pid")
 (cd frontend && VITE_DEMO_AUTH=true nohup npm run dev -- --port 5173 >"$LOGS/portal.log" 2>&1 & echo $! >"$PIDS/portal.pid")
 echo "portal: http://localhost:5173 (demo sign-in)"

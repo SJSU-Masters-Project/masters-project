@@ -31,3 +31,12 @@ def test_dev_activate_switches_the_active_version(db):
     versions.dev_activate(db, "v1")
     assert versions.active(db)["version"] == "v1"
     assert db.pipeline_versions.count_documents({"active": True}) == 1
+
+
+def test_the_prompt_pins_match_the_code_and_a_change_is_refused(monkeypatch):
+    from screening import mechanisms
+    for vid in ("v1", "v1-dev"):
+        versions.check_prompts(versions.load(vid))
+    monkeypatch.setattr(mechanisms, "T_SYSTEM", mechanisms.T_SYSTEM + " ")
+    with pytest.raises(versions.VersionError, match="prompts"):
+        versions.check_prompts(versions.load("v1"))

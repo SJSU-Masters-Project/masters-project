@@ -161,8 +161,7 @@ class Gateway:
 
     def json(self, system, user, schema, name="reply", max_tokens=400, seed=None):
         """The parsed reply. Raises LLMError for an unusable reply, Outage or BudgetStop otherwise."""
-        if self.kind == "openrouter":
-            self.check_endpoint()
+        self.check_endpoint()
         start = self.clock()
         row = {"purpose": name, "status": "ok", "provider": None, "service_tier": None, "generation_id": None,
                "input_tokens": None, "output_tokens": None, "reasoning_tokens": None, "cost": None}
@@ -207,7 +206,7 @@ class Gateway:
     # pinning ------------------------------------------------------------------------------------------------
 
     def check_endpoint(self, force=False):
-        """For OpenRouter versions: the pinned provider's endpoint is listed, at the pinned quantization, at or
+        """For a self-hosted version: the server serves the pinned model. For OpenRouter versions: the pinned provider's endpoint is listed, at the pinned quantization, at or
         below the pinned price, and on the zero-retention list without safety retention. Checked at start and
         then hourly; a failing check is an Outage."""
         now = self.clock()
@@ -215,6 +214,13 @@ class Gateway:
             if not force and self._checked_at is not None and now - self._checked_at < PIN_CHECK_SECONDS:
                 return
             p = self.pins
+            if self.kind == "vllm":
+                status, _, models = self._send("GET", "models")
+                served = [m.get("id") for m in (models or {}).get("data", [])] if status == 200 else []
+                if p["model"] not in served:
+                    raise Outage(f"the server does not serve {p['model']} ({status})")
+                self._checked_at = now
+                return
             status, _, listed = self._send("GET", f"models/{p['model']}/endpoints")
             if status != 200:
                 raise Outage(f"endpoint list unavailable ({status})")
@@ -250,6 +256,9 @@ class Gateway:
 
 class Unavailable:
     """Stands in for the gateway in an agents-off version: any call is a programming error."""
+
+    def check_endpoint(self, force=False):
+        return None
 
     def json(self, *args, **kwargs):
         raise RuntimeError("this pipeline version makes no LLM calls")

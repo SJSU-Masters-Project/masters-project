@@ -56,6 +56,7 @@ class KnowledgeSearch:
     def __init__(self, collection, encoder, clock=time.monotonic, sleep=time.sleep):
         self.collection, self.encoder, self.clock, self.sleep = collection, encoder, clock, sleep
         self.latencies = []
+        self.urls = {}  # article title -> link, for citations
 
     def _run(self, words, mode):
         pipeline = [
@@ -85,9 +86,11 @@ class KnowledgeSearch:
         for mode in ("all", "any") if len(words) > 1 else ("all",):
             docs = self._run(words, mode)
             if docs:
-                return [{"id": d["_id"], "title": d["body"][0], "description": d["body"][1] or None,
+                hits = [{"id": d["_id"], "title": d["body"][0], "description": d["body"][1] or None,
                          "abstract": d["body"][2], "url": d.get("url"), "revision": d.get("revision")}
                         for d in docs[:k]]
+                self.urls.update((h["title"], h["url"]) for h in hits if h["url"])
+                return hits
         self._confirm_index()
         return []
 
