@@ -109,11 +109,15 @@ export function FormError({ message, lines }) {
 
 export function Dialog({ open, title, onClose, children, actions, maxWidth }) {
     const ref = useRef(null)
+    // Focus the dialog only when it opens: callers often pass a new onClose on every render, and refocusing then
+    // would pull focus out of a field after each keystroke.
+    useEffect(() => {
+        if (open) ref.current?.focus()
+    }, [open])
     useEffect(() => {
         if (!open) return undefined
         const onKey = (e) => e.key === 'Escape' && onClose()
         document.addEventListener('keydown', onKey)
-        ref.current?.focus()
         return () => document.removeEventListener('keydown', onKey)
     }, [open, onClose])
     if (!open) return null
