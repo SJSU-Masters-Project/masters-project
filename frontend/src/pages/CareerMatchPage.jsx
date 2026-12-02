@@ -53,6 +53,8 @@ function ModelIdentity({ model }) {
 
 function JobCard({ item, saved, onToggleSave, onViewFit }) {
     const { job, rank, score } = item
+    const hasScore = typeof score === 'number' && Number.isFinite(score)
+    const jobSkills = Array.isArray(job.skills) ? job.skills : []
     return (
         <article className={styles.job}>
             <div className={styles.jobTop}>
@@ -68,10 +70,20 @@ function JobCard({ item, saved, onToggleSave, onViewFit }) {
                         <p className={styles.jobMeta}>{employmentLabel(job.employment_type)}</p>
                     </div>
                 </div>
-                <span className={`${styles.score} ${styles.scoreNone}`}>
+                <span className={`${styles.score} ${hasScore ? '' : styles.scoreNone}`}>
                     Rank {rank} · Score {formatScore(score)}
                 </span>
             </div>
+            {jobSkills.length > 0 && (
+                <div className={styles.chips}>
+                    {jobSkills.slice(0, 8).map((s) => (
+                        <span key={s.name} className={styles.chip}>
+                            {s.name}
+                            {s.required ? ' (req)' : ''}
+                        </span>
+                    ))}
+                </div>
+            )}
             <div className={styles.jobBottom}>
                 <p className={styles.why}>Evidence: {item.evidence_status?.replaceAll('_', ' ') || 'unavailable'}</p>
                 <div className={styles.jobActions}>
@@ -79,7 +91,7 @@ function JobCard({ item, saved, onToggleSave, onViewFit }) {
                         <Heart size={14} aria-hidden="true" fill={saved ? 'currentColor' : 'none'} /> {saved ? 'Saved' : 'Save'}
                     </button>
                     <button type="button" className="btn contained small" onClick={() => onViewFit(job)}>
-                        View fit
+                        View fit →
                     </button>
                 </div>
             </div>

@@ -18,7 +18,7 @@ export default {
             // the real session module is swapped for the QA stub (Clerk shell only)
             { find: '/@qa-src/session.jsx', replacement: path.resolve(here, 'session_stub.jsx') },
             { find: '/@qa-src', replacement: path.join(fe, 'src') },
-            { find: /^\.\.\/session$/, replacement: path.resolve(here, 'session_stub.jsx') },
+            { find: /^\.\.?\/session$/, replacement: path.resolve(here, 'session_stub.jsx') },
         ],
         dedupe: ['react', 'react-dom'],
     },
