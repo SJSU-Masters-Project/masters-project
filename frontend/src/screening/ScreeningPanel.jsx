@@ -32,7 +32,11 @@ function SourceQuote({ source }) {
     if (!source || typeof source.quote !== 'string' || !source.quote) return null
     return (
         <blockquote className={styles.quote}>
-            <span>{source.source_kind === 'resume' ? 'Résumé' : 'Job posting'}: </span>
+            <span>
+                {source.source_kind === 'resume' ? 'Résumé' : 'Job posting'}
+                {Number.isInteger(source.start) && Number.isInteger(source.end) && ` · character offsets [${source.start}, ${source.end})`}
+                {': '}
+            </span>
             <q>{source.quote}</q>
         </blockquote>
     )
@@ -109,6 +113,9 @@ function ScreeningResult({ result, partial }) {
                 </table>
             </div>
             <p className={styles.hint}>B = direct matching · U = term resolution · T = transfer inference</p>
+            {partial && (
+                <p className={styles.hint}>Coverage is shown for configurations that could run. A dash indicates missing coverage.</p>
+            )}
             {gains.length > 0 && (
                 <>
                     <h4>What changed from B to B+T+U</h4>
@@ -420,7 +427,9 @@ function ScreeningForPair({ jobId, candidateId }) {
                         </p>
                     )}
                     {run.status === 'failed' && <p role="alert">{run.error?.message || 'Screening failed. Try again.'}</p>}
-                    {run.status === 'stale' && <p role="alert">This screening is stale because an input changed. Run screening again.</p>}
+                    {run.status === 'stale' && (
+                        <p role="alert">A source changed after this run. Its previous coverage and evidence are hidden.</p>
+                    )}
                     {resultStatuses.includes(run.status) && <p role="status">The screening result is unavailable.</p>}
                 </div>
             )}

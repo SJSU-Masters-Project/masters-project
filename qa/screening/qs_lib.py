@@ -96,14 +96,21 @@ class ScreeningStack(m.Stack):
 
     def spawn_worker(self, **env_extra) -> subprocess.Popen:
         """Long-running polling worker (for async-execution tests). Caller must terminate."""
-        log = (self.log_dir / "screening_worker_poll.log").open("ab")
-        return subprocess.Popen(
-            [self.cfg.worker_py, "-m", "services.screening_worker"],
-            cwd=self.cfg.repo,
-            env=self.worker_env(**env_extra),
-            stdout=log,
-            stderr=subprocess.STDOUT,
-        )
+        return self._spawn_polling_worker("screening_worker", **env_extra)
+
+    def spawn_matching_worker(self) -> subprocess.Popen:
+        """Keep serving MiniLM recompute requests while the demo is open."""
+        return self._spawn_polling_worker("matching_worker")
+
+    def _spawn_polling_worker(self, module, **env_extra) -> subprocess.Popen:
+        with (self.log_dir / f"{module}_poll.log").open("ab") as log:
+            return subprocess.Popen(
+                [self.cfg.worker_py, "-m", f"services.{module}"],
+                cwd=self.cfg.repo,
+                env=self.worker_env(**env_extra),
+                stdout=log,
+                stderr=subprocess.STDOUT,
+            )
 
 
 # ------------------------------------------------------------------- seeding (real Djinni)

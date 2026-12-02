@@ -148,6 +148,7 @@ describe('candidate screening (synthetic fixtures)', () => {
         requirement.querySelector('summary').click()
         expect(requirement.open).toBe(true)
         expect(requirement.textContent).toContain('combined quote')
+        expect(requirement.textContent).toContain('Résumé · character offsets [0, 14)')
         expect(requirement.textContent).not.toContain('direct quote')
         expect(audit.open).toBe(false)
         expect(audit.textContent).toContain('direct quote')
