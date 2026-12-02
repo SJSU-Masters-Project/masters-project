@@ -305,3 +305,97 @@ it('renders experimental model provenance, graph paths, unavailable explanation,
     expect(container.textContent).toContain('Recompute matches to see current results')
     expect(container.textContent).not.toContain('Role a')
 })
+
+it('shows an explanatory outage message when the API is unreachable', async () => {
+    mocks.api.mockImplementation((path) => {
+        if (path === '/profiles/me') return Promise.resolve({ sections: [] })
+        if (path === '/me/matches') return Promise.reject(new TypeError('Failed to fetch'))
+        throw Error(path)
+    })
+    await mount()
+    expect(container.textContent).toContain('unavailable')
+    expect(container.textContent).toContain('The matching service is currently unreachable.')
+})
+
+it('supports opt-in experimental GNN selection, structured graph paths, and honest model_unavailable errors', async () => {
+    const expModel = { name: 'gnn_residual_v1', score_type: 'gnn_residual_logit', revision: 'r1', experimental: true }
+    const posted = []
+    let failModel = false
+    mocks.api.mockImplementation((path, options) => {
+        if (path === '/profiles/me') return Promise.resolve({ sections: [] })
+        if (path === '/me/matches' && !options?.params?.run_id)
+            return Promise.resolve({ run_id: null, status: 'not_run', model: null, items: [], total: 0 })
+        if (path === '/me/matching-runs' && options?.method === 'POST') {
+            posted.push(options.body)
+            if (failModel) return Promise.reject({ status: 400, code: 'model_unavailable', message: 'Requested model is not enabled.' })
+            return Promise.resolve({ run_id: 'gnn-run-1', status: 'requested', model: expModel })
+        }
+        if (path === '/me/matching-runs/gnn-run-1') return Promise.resolve({ status: 'done', model: expModel })
+        if (path === '/me/matches' && options?.params?.run_id === 'gnn-run-1') {
+            return Promise.resolve(results([match('g1', 1, 0.7123)], { run_id: 'gnn-run-1', model: expModel }))
+        }
+        if (path === '/matches/explanation') {
+            return Promise.resolve({
+                run_id: 'gnn-run-1',
+                candidate_id: 'candidate-1',
+                job_id: 'g1',
+                model: expModel,
+                explanation_status: 'ready',
+                evidence_kind: 'graph_attribution',
+                attribution_method: 'gnnexplainer',
+                matched_skills: ['Python'],
+                not_evidenced_skills: [],
+                evidence: [],
+                graph_paths: [
+                    {
+                        kind: 'candidate',
+                        skill: 'Python',
+                        esco_uri: 'http://data.europa.eu/esco/skill/py',
+                        mask_mean_forward_reverse: 0.5123,
+                        experimental: true,
+                        deletion_probe: { full_score: 0.7123, deleted_top_k_score: 0.7011, signed_score_drop: 0.0112 },
+                        source_mentions: [{ source_kind: 'resume', quote: 'Python' }],
+                    },
+                ],
+            })
+        }
+        throw Error(path)
+    })
+    await act(async () => root.render(<CareerMatchPage experimentalGnnEnabled />))
+    const modelSelect = container.querySelector('select[aria-label="Scoring model"]')
+    expect(modelSelect).toBeTruthy()
+    await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(modelSelect, 'gnn_residual_v1')
+        modelSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await click('Find matches')
+    expect(posted).toEqual([{ model: 'gnn_residual_v1' }])
+    await act(async () => vi.advanceTimersByTimeAsync(1))
+    expect(container.textContent).toContain('Role g1')
+    await click('View fit')
+    expect(container.textContent).toContain('Mask weight: 0.5123')
+    expect(container.textContent).toContain('Deletion score delta: 0.0112')
+    expect(container.textContent).toContain('resume: Python')
+
+    failModel = true
+    await click('Close')
+    await click('Recompute matches')
+    expect(container.textContent).toContain('Requested model is not enabled.')
+    expect(container.textContent).not.toContain('Role g1')
+})
+
+it('toggles saved jobs and filters the Saved jobs tab without losing candidate isolation', async () => {
+    mocks.api.mockImplementation((path) => {
+        if (path === '/profiles/me') return Promise.resolve({ sections: [] })
+        if (path === '/me/matches') return Promise.resolve(results([match('a', 1), match('b', 2)]))
+        if (path === '/me/matching-runs/run-1') return Promise.resolve({ status: 'done', model })
+        throw Error(path)
+    })
+    await mount()
+    const saveBtn = container.querySelector('button[aria-pressed="false"]')
+    expect(saveBtn).toBeTruthy()
+    await act(async () => saveBtn.click())
+    await click('Saved jobs')
+    expect(container.textContent).toContain('Role a')
+    expect(container.textContent).not.toContain('Role b')
+})

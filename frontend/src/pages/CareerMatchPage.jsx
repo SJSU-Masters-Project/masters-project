@@ -13,7 +13,19 @@ import styles from './CareerMatch.module.css'
 const PAGE_SIZE = 20
 const REFRESH_MS = 5000
 const MAX_RESUME_BYTES = 5 * 1024 * 1024
+const DEFAULT_MODEL = 'minilm_cosine_v1'
+const EXPERIMENTAL_GNN_MODEL = 'gnn_residual_v1'
+const EXPERIMENTAL_GNN_ENABLED = import.meta.env.VITE_MATCHING_EXPERIMENTAL_GNN === 'true'
 const RESUME_ACCEPT = '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+const NETWORK_ERR_RE = /failed to fetch|load failed|networkerror|network request failed/i
+
+function formatUnavailableError(err, fallback) {
+    const msg = typeof err?.message === 'string' ? err.message.trim() : ''
+    if (!msg || NETWORK_ERR_RE.test(msg)) {
+        return 'The matching service is currently unreachable. Please check that the server is running and try again.'
+    }
+    return msg || fallback
+}
 const initials = (name) =>
     (name || '')
         .trim()
@@ -117,11 +129,31 @@ function Explanation({ data }) {
             {data.graph_paths?.length > 0 && (
                 <>
                     <h3>Supplied graph paths</h3>
-                    <p className={styles.footnote}>Paths are not proof of causal score attribution.</p>
+                    <p className={styles.footnote}>
+                        Paths are not proof of causal score attribution. Raw edge mask weights are experimental and not percentage score
+                        contributions.
+                    </p>
                     <ul className={styles.dialogList}>
                         {data.graph_paths.map((path, index) => (
                             <li key={index}>
-                                <code>{typeof path === 'string' ? path : JSON.stringify(path)}</code>
+                                {path && typeof path === 'object' && !Array.isArray(path) && path.skill ? (
+                                    <>
+                                        <strong>{path.skill}</strong> ({path.kind || 'edge'})
+                                        {typeof path.mask_mean_forward_reverse === 'number'
+                                            ? ` · Mask weight: ${path.mask_mean_forward_reverse.toFixed(4)}`
+                                            : ''}
+                                        {typeof path.deletion_probe?.signed_score_drop === 'number'
+                                            ? ` · Deletion score delta: ${path.deletion_probe.signed_score_drop.toFixed(4)}`
+                                            : ''}
+                                        {path.source_mentions?.length > 0 && (
+                                            <blockquote className={styles.quote}>
+                                                {path.source_mentions[0].source_kind}: {path.source_mentions[0].quote}
+                                            </blockquote>
+                                        )}
+                                    </>
+                                ) : (
+                                    <code>{typeof path === 'string' ? path : JSON.stringify(path)}</code>
+                                )}
                             </li>
                         ))}
                     </ul>
@@ -131,15 +163,16 @@ function Explanation({ data }) {
     )
 }
 
-export default function CareerMatchPage() {
+export default function CareerMatchPage({ experimentalGnnEnabled = EXPERIMENTAL_GNN_ENABLED } = {}) {
     const session = useSession()
-    return <CareerMatchContent key={session.user?.id || 'signed-out'} session={session} />
+    return <CareerMatchContent key={session.user?.id || 'signed-out'} session={session} experimentalGnnEnabled={experimentalGnnEnabled} />
 }
 
-function CareerMatchContent({ session }) {
+function CareerMatchContent({ session, experimentalGnnEnabled }) {
     const { user, isLoggedIn, isCandidate } = session
     const [profile, setProfile] = useState(null)
     const [profileError, setProfileError] = useState(null)
+    const [selectedModel, setSelectedModel] = useState(DEFAULT_MODEL)
     const [runId, setRunId] = useState(null)
     const [runStatus, setRunStatus] = useState('loading')
     const [runError, setRunError] = useState(null)
@@ -228,7 +261,7 @@ function CareerMatchContent({ session }) {
                 setPage(null)
                 setFit(null)
                 setRunStatus('unavailable')
-                setRunError(err.message || 'Unable to load matches.')
+                setRunError(formatUnavailableError(err, 'Unable to load matches.'))
             }
         }
         setBusy(true)
@@ -266,7 +299,7 @@ function CareerMatchContent({ session }) {
                 setPage(null)
                 setFit(null)
                 setRunStatus('unavailable')
-                setRunError(err.message || 'Unable to check the matching run.')
+                setRunError(formatUnavailableError(err, 'Unable to check the matching run.'))
             }
         }
         timer = setTimeout(poll, runStatus === 'requested' || runStatus === 'running' ? 0 : REFRESH_MS)
@@ -340,7 +373,8 @@ function CareerMatchContent({ session }) {
         setRunId(null)
         setOffset(0)
         try {
-            const result = await api('/me/matching-runs', { method: 'POST', body: {} })
+            const payload = selectedModel === DEFAULT_MODEL ? {} : { model: selectedModel }
+            const result = await api('/me/matching-runs', { method: 'POST', body: payload })
             if (sequence !== requestSequence.current) return
             setModel(result.model)
             setRunId(result.run_id)
@@ -352,7 +386,7 @@ function CareerMatchContent({ session }) {
                 setRunStatus('requested')
             } else {
                 setRunStatus('unavailable')
-                setRunError(err.message || 'Unable to request matching.')
+                setRunError(formatUnavailableError(err, 'Unable to request matching.'))
             }
         } finally {
             if (sequence === requestSequence.current) setRequesting(false)
@@ -454,14 +488,28 @@ function CareerMatchContent({ session }) {
                                     <h2 className={styles.panelTitle}>Opportunities for you</h2>
                                     <p className={styles.panelSub}>Server-ranked suggestions, not automated hiring decisions.</p>
                                 </div>
-                                <button
-                                    type="button"
-                                    className={styles.linkBtn}
-                                    onClick={requestMatches}
-                                    disabled={requesting || ['requested', 'running'].includes(runStatus)}
-                                >
-                                    <RefreshCw size={14} aria-hidden="true" /> {runId ? 'Recompute matches' : 'Find matches'}
-                                </button>
+                                <div className={styles.jobActions}>
+                                    {experimentalGnnEnabled && (
+                                        <select
+                                            className={styles.select}
+                                            value={selectedModel}
+                                            onChange={(e) => setSelectedModel(e.target.value)}
+                                            aria-label="Scoring model"
+                                            disabled={requesting || ['requested', 'running'].includes(runStatus)}
+                                        >
+                                            <option value={DEFAULT_MODEL}>MiniLM cosine (default)</option>
+                                            <option value={EXPERIMENTAL_GNN_MODEL}>GNN residual (experimental)</option>
+                                        </select>
+                                    )}
+                                    <button
+                                        type="button"
+                                        className={styles.linkBtn}
+                                        onClick={requestMatches}
+                                        disabled={requesting || ['requested', 'running'].includes(runStatus)}
+                                    >
+                                        <RefreshCw size={14} aria-hidden="true" /> {runId ? 'Recompute matches' : 'Find matches'}
+                                    </button>
+                                </div>
                             </div>
                             <ModelIdentity model={model} />
                             <div className={styles.tabs} role="tablist" aria-label="Opportunity lists">
