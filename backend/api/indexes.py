@@ -94,4 +94,21 @@ INDEXES = {
             name="matching_explanation_unique",
         ),
     ],
+    "screening_runs": [
+        IndexModel(
+            [("candidate_user_id", 1), ("job_id", 1)],
+            unique=True,
+            partialFilterExpression={"status": {"$in": ["requested", "running"]}},
+            name="screening_active_candidate_job",
+        ),
+        IndexModel(
+            [("candidate_user_id", 1), ("job_id", 1), ("created_at", -1)],
+            name="screening_candidate_history",
+        ),
+        IndexModel(
+            [("schema_version", 1), ("status", 1), ("created_at", 1), ("_id", 1)],
+            name="screening_queue",
+        ),
+        IndexModel([("status", 1), ("lease_until", 1)], name="screening_expired_lease"),
+    ],
 }
