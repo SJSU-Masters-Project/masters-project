@@ -13,6 +13,7 @@ const configs = [
 const origins = { B: 'Direct', U: 'Resolved', T_base: 'Inferred (base context)', T_both: 'Inferred (combined context)' }
 const display = (value) => (typeof value === 'string' && value ? value.replaceAll('_', ' ') : 'unavailable')
 const number = (value) => (typeof value === 'number' && Number.isFinite(value) ? value.toFixed(4) : '—')
+const creditNumber = new Intl.NumberFormat('en', { maximumFractionDigits: 4 })
 const stageNames = { B: 'Direct skill matching', U: 'Term resolution', T_base: 'Transfer inference', T_both: 'Combined inference' }
 const activeStatuses = ['requested', 'running']
 const resultStatuses = ['done', 'partial']
@@ -31,29 +32,46 @@ function SourceQuote({ source }) {
     if (!source || typeof source.quote !== 'string' || !source.quote) return null
     return (
         <blockquote className={styles.quote}>
-            <span>{display(source.source_kind)} source</span>
+            <span>{source.source_kind === 'resume' ? 'Résumé' : 'Job posting'}: </span>
             <q>{source.quote}</q>
         </blockquote>
     )
 }
 
-function ScreeningResult({ result }) {
+function ScreeningResult({ result, partial }) {
     const requirements = Array.isArray(result.requirements) ? result.requirements : []
     const evidence = Array.isArray(result.evidence) ? result.evidence : []
     const contributions = Array.isArray(result.contributions) ? result.contributions : []
+    const creditsByRequirement = new Map(contributions.map((item) => [item.requirement_uri, item.credits]))
+    const gains = requirements
+        .map((requirement) => ({ requirement, credits: creditsByRequirement.get(requirement.uri) }))
+        .filter(({ credits }) => Number.isFinite(credits?.B) && Number.isFinite(credits?.BTU) && credits.BTU > credits.B)
+        .map(({ requirement, credits }) => ({
+            requirement,
+            gain: credits.BTU - credits.B,
+            combinedOnly: [credits.BU, credits.BT].every((credit) => Number.isFinite(credit) && credit < credits.BTU),
+            quotes: evidence.filter(
+                (item) =>
+                    item.uri === requirement.uri &&
+                    item.status === 'accepted' &&
+                    Object.hasOwn(origins, item.origin) &&
+                    item.credit === credits.BTU &&
+                    item.source?.quote
+            ),
+        }))
+        .sort((a, b) => Number(b.combinedOnly) - Number(a.combinedOnly) || b.gain - a.gain)
     return (
         <div className={styles.result}>
+            <h4>{partial ? 'Saved screening result · Partial' : 'Saved screening result'}</h4>
             <p>
-                <strong>Execution:</strong>{' '}
                 {result.execution_mode === 'live'
-                    ? 'Live'
+                    ? 'Recorded from a live run.'
                     : result.execution_mode === 'frozen'
-                      ? 'Frozen replay (historical, not fresh inference)'
-                      : 'Unknown'}
+                      ? 'Frozen replay of a historical run.'
+                      : 'Execution mode unavailable.'}
             </p>
-            <p>
-                Weighted requirement coverage. The screening cutoff is <strong>0.25</strong>. Scores are not hiring probabilities or
-                measures of accuracy.
+            <p className={styles.hint}>
+                Weighted requirement coverage uses a study cutoff of <strong>{result.threshold ?? 0.25}</strong>.
             </p>
             <div className={styles.tableWrap}>
                 <table className={styles.table}>
@@ -90,64 +108,92 @@ function ScreeningResult({ result }) {
                     </tbody>
                 </table>
             </div>
-            <h4>Stage status</h4>
-            <ul className={styles.stages}>
-                {['B', 'U', 'T_base', 'T_both'].map((key) => (
-                    <li key={key}>
-                        <strong>{key.replaceAll('_', ' ')}:</strong> {display(result.stages?.[key]?.status)}
-                        {result.stages?.[key]?.reason ? ` — ${result.stages[key].reason}` : ''}
-                    </li>
-                ))}
-            </ul>
-            <h4>Requirement contributions</h4>
-            <p className={styles.hint}>
-                Each configuration uses the maximum eligible evidence credit for a requirement; credits are not added together.
-            </p>
-            {requirements.length === 0 && <p>No requirements were available for scoring.</p>}
-            {requirements.map((requirement, index) => {
-                const contribution = contributions.find((item) => item.requirement_uri === requirement.uri)
-                return (
-                    <div className={styles.requirement} key={`${requirement.uri}-${index}`}>
-                        <strong>{requirement.label || requirement.uri || 'Requirement'}</strong>
-                        <span className={styles.hint}> · Weight {number(requirement.weight)}</span>
-                        <p className={styles.credits}>
-                            {configs.map(([key, label]) => (
-                                <span key={key}>
-                                    {label}: {number(contribution?.credits?.[key])}
-                                </span>
-                            ))}
-                        </p>
-                        {(requirement.source_mentions || []).map((quote, i) => (
-                            <SourceQuote key={i} source={quote} />
-                        ))}
-                    </div>
-                )
-            })}
-            <h4>Evidence</h4>
-            <p className={styles.hint}>
-                Accepted quotes are verified against their source text. Literal quote verification does not establish semantic support or
-                causal model influence.
-            </p>
-            {evidence.length === 0 && <p>No evidence was supplied.</p>}
-            {evidence.map((item, index) => (
-                <div className={styles.evidence} key={item.evidence_id || index}>
-                    <strong>{origins[item.origin] || display(item.origin)}</strong> · {display(item.status)}
-                    {item.uri ? ` · ${requirements.find((r) => r.uri === item.uri)?.label || item.uri}` : ''}
-                    {typeof item.credit === 'number' ? ` · Credit ${number(item.credit)}` : ''}
-                    {item.relation ? ` · Relation ${item.relation}` : ''}
-                    {item.status === 'accepted' && <SourceQuote source={item.source} />}
-                </div>
-            ))}
-            {result.limitations?.length > 0 && (
+            <p className={styles.hint}>B = direct matching · U = term resolution · T = transfer inference</p>
+            {gains.length > 0 && (
                 <>
-                    <h4>Limitations</h4>
-                    <ul className={styles.stages}>
-                        {result.limitations.map((limitation, i) => (
-                            <li key={i}>{limitation}</li>
-                        ))}
-                    </ul>
+                    <h4>What changed from B to B+T+U</h4>
+                    <p className={styles.hint}>
+                        Expand a requirement to compare the job and résumé excerpts. Review each skill mapping for fit.
+                    </p>
+                    {gains.map(({ requirement, gain, combinedOnly, quotes }) => (
+                        <details className={styles.disclosure} key={requirement.uri}>
+                            <summary>
+                                <strong>{requirement.label || 'Requirement'}</strong> · +{creditNumber.format(gain)} credit
+                                {combinedOnly && ' · Highest credit with both stages'}
+                            </summary>
+                            {(requirement.source_mentions || []).map((quote, index) => (
+                                <SourceQuote key={index} source={quote} />
+                            ))}
+                            {quotes.map((item) => (
+                                <div key={item.evidence_id}>
+                                    <small className={styles.hint}>{origins[item.origin]}</small>
+                                    <SourceQuote source={item.source} />
+                                </div>
+                            ))}
+                            {quotes.length === 0 && <p className={styles.hint}>No supporting excerpt supplied.</p>}
+                        </details>
+                    ))}
                 </>
             )}
+            <details className={styles.disclosure}>
+                <summary>Full screening audit</summary>
+                <h4>Stage status</h4>
+                <ul className={styles.stages}>
+                    {['B', 'U', 'T_base', 'T_both'].map((key) => (
+                        <li key={key}>
+                            <strong>{key.replaceAll('_', ' ')}:</strong> {display(result.stages?.[key]?.status)}
+                            {result.stages?.[key]?.reason ? ` — ${result.stages[key].reason}` : ''}
+                        </li>
+                    ))}
+                </ul>
+                <h4>Requirement contributions</h4>
+                <p className={styles.hint}>Each configuration uses the maximum eligible evidence credit for each requirement.</p>
+                {requirements.length === 0 && <p>No requirements were available for scoring.</p>}
+                {requirements.map((requirement, index) => {
+                    const credits = creditsByRequirement.get(requirement.uri)
+                    return (
+                        <div className={styles.requirement} key={`${requirement.uri}-${index}`}>
+                            <strong>{requirement.label || requirement.uri || 'Requirement'}</strong>
+                            <span className={styles.hint}> · Weight {number(requirement.weight)}</span>
+                            <p className={styles.credits}>
+                                {configs.map(([key, label]) => (
+                                    <span key={key}>
+                                        {label}: {number(credits?.[key])}{' '}
+                                    </span>
+                                ))}
+                            </p>
+                            {(requirement.source_mentions || []).map((quote, i) => (
+                                <SourceQuote key={i} source={quote} />
+                            ))}
+                        </div>
+                    )
+                })}
+                <h4>Candidate evidence considered</h4>
+                <p className={styles.hint}>
+                    The audit includes candidate skills outside the job requirements and resolution attempts with zero credit. Source
+                    verification confirms that a quote appears in the text. Semantic support requires review.
+                </p>
+                {evidence.length === 0 && <p>No evidence was supplied.</p>}
+                {evidence.map((item, index) => (
+                    <div className={styles.evidence} key={item.evidence_id || index}>
+                        <strong>{origins[item.origin] || display(item.origin)}</strong> · {display(item.status)}
+                        {item.uri ? ` · ${requirements.find((r) => r.uri === item.uri)?.label || item.uri}` : ''}
+                        {typeof item.credit === 'number' ? ` · Credit ${number(item.credit)}` : ''}
+                        {item.relation ? ` · Relation ${item.relation}` : ''}
+                        {item.status === 'accepted' && <SourceQuote source={item.source} />}
+                    </div>
+                ))}
+                {result.limitations?.length > 0 && (
+                    <>
+                        <h4>Limitations</h4>
+                        <ul className={styles.stages}>
+                            {result.limitations.map((limitation, i) => (
+                                <li key={i}>{limitation}</li>
+                            ))}
+                        </ul>
+                    </>
+                )}
+            </details>
         </div>
     )
 }
@@ -162,6 +208,7 @@ function ScreeningForPair({ jobId, candidateId }) {
     const [capability, setCapability] = useState(null)
     const [capabilityError, setCapabilityError] = useState(null)
     const [capabilityAttempt, setCapabilityAttempt] = useState(0)
+    const [rechecking, setRechecking] = useState(false)
     const [runId, setRunId] = useState(null)
     const [run, setRun] = useState(null)
     const [restoring, setRestoring] = useState(true)
@@ -205,6 +252,8 @@ function ScreeningForPair({ jobId, candidateId }) {
                 if (!active) return
                 setCapability(null)
                 setCapabilityError(err.message || 'Screening capabilities unavailable.')
+            } finally {
+                if (active) setRechecking(false)
             }
             if (active) timer = setTimeout(load, CAPABILITY_MS)
         }
@@ -288,66 +337,72 @@ function ScreeningForPair({ jobId, candidateId }) {
     const inProgress = submitting || activeStatuses.includes(run?.status)
     const workerUnavailable = capability?.worker_status === 'unavailable'
     const retryStatus = Boolean(error && runId)
+    const result = run?.result
     const progress = run?.progress
+    let availability = 'Checking worker availability…'
+    if (workerUnavailable) availability = capabilityAttempt ? 'The screening worker is still offline.' : 'The screening worker is offline.'
+    else if (capabilityError) availability = capabilityError
+    else if (capability?.worker_status === 'partial') availability = 'Some screening stages are unavailable.'
+    else if (capability) availability = 'Worker ready.'
     let actionLabel = runId ? 'Run screening again' : 'Run screening'
     if (submitting) actionLabel = 'Requesting…'
     else if (restoring) actionLabel = 'Checking previous run…'
     else if (run?.status === 'requested') actionLabel = 'Screening queued…'
     else if (run?.status === 'running') actionLabel = 'Screening in progress…'
     else if (retryStatus) actionLabel = 'Retry status'
-    else if (workerUnavailable) actionLabel = 'Screening unavailable'
     else if (error || run?.status === 'failed' || run?.status === 'stale') actionLabel = 'Retry screening'
     return (
         <section className={styles.panel} aria-label="Selected-job screening">
             <h3>Screen this job</h3>
-            <p className={styles.hint}>
-                Run a separate weighted requirement coverage analysis for this job. Your matching score and model stay unchanged.
-            </p>
+            <p className={styles.hint}>Screening measures requirement coverage separately from your matching score.</p>
+            {result && <ScreeningResult result={result} partial={run.status === 'partial'} />}
             <div className={styles.capability}>
-                <strong>Service availability:</strong>{' '}
-                {capability ? display(capability.worker_status) : capabilityError ? 'unavailable' : 'checking…'}
-                {capabilityError && (
-                    <p role="status">
-                        {capabilityError}{' '}
-                        <button type="button" className={styles.link} onClick={() => setCapabilityAttempt((n) => n + 1)}>
-                            Check again
-                        </button>
-                    </p>
+                <strong>New screening runs</strong>
+                <p className={styles.availability} role="status">
+                    {rechecking ? 'Checking worker availability…' : availability}
+                </p>
+                {(workerUnavailable || capabilityError) && (
+                    <button
+                        type="button"
+                        className={styles.link}
+                        disabled={rechecking}
+                        onClick={() => {
+                            setRechecking(true)
+                            setCapabilityAttempt((n) => n + 1)
+                        }}
+                    >
+                        {rechecking ? 'Checking…' : 'Check again'}
+                    </button>
                 )}
-                {capability && (
+                {capability?.worker_status === 'partial' && (
                     <ul className={styles.stages}>
-                        {['B', 'U', 'T'].map((key) => (
-                            <li key={key}>
-                                {key}: {display(capability.stages?.[key]?.status)}
-                                {capability.stages?.[key]?.reason ? ` — ${capability.stages[key].reason}` : ''}
-                            </li>
-                        ))}
+                        {['B', 'U', 'T']
+                            .filter((key) => capability.stages?.[key]?.status === 'unavailable')
+                            .map((key) => (
+                                <li key={key}>
+                                    {key}: {display(capability.stages[key].reason)}
+                                </li>
+                            ))}
                     </ul>
                 )}
-                {workerUnavailable && (
-                    <p role="status">
-                        A worker is needed to start a new screening run.{' '}
-                        <button type="button" className={styles.link} onClick={() => setCapabilityAttempt((n) => n + 1)}>
-                            Check again
-                        </button>
-                    </p>
-                )}
             </div>
-            <button
-                type="button"
-                className="btn outlined"
-                onClick={() => {
-                    if (retryStatus) {
-                        setError(null)
-                        setPollAttempt((n) => n + 1)
-                    } else request()
-                }}
-                disabled={restoring || inProgress || (workerUnavailable && !retryStatus)}
-            >
-                {actionLabel}
-            </button>
+            {(!workerUnavailable || retryStatus || inProgress || restoring) && (
+                <button
+                    type="button"
+                    className="btn outlined"
+                    onClick={() => {
+                        if (retryStatus) {
+                            setError(null)
+                            setPollAttempt((n) => n + 1)
+                        } else request()
+                    }}
+                    disabled={restoring || inProgress}
+                >
+                    {actionLabel}
+                </button>
+            )}
             {error && <p role="alert">{error}</p>}
-            {run && (
+            {run && !result && (
                 <div aria-live="polite">
                     <p>
                         <strong>Run status:</strong> {run.status === 'partial' ? 'Partial' : display(run.status)}
@@ -366,8 +421,7 @@ function ScreeningForPair({ jobId, candidateId }) {
                     )}
                     {run.status === 'failed' && <p role="alert">{run.error?.message || 'Screening failed. Try again.'}</p>}
                     {run.status === 'stale' && <p role="alert">This screening is stale because an input changed. Run screening again.</p>}
-                    {['done', 'partial'].includes(run.status) && !run.result && <p role="status">The screening result is unavailable.</p>}
-                    {['done', 'partial'].includes(run.status) && run.result && <ScreeningResult result={run.result} />}
+                    {resultStatuses.includes(run.status) && <p role="status">The screening result is unavailable.</p>}
                 </div>
             )}
         </section>

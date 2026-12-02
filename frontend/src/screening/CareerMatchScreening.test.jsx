@@ -61,7 +61,7 @@ it('opens screening for the selected View fit job without changing match ranking
     const fitButtons = [...container.querySelectorAll('button')].filter((b) => b.textContent.includes('View fit'))
     await act(async () => fitButtons[1].click())
     expect(container.textContent).toContain('No matching explanation')
-    expect(container.textContent).toContain('Service availability: partial')
+    expect(container.textContent).toContain('Some screening stages are unavailable.')
     const screen = [...container.querySelectorAll('button')].find((b) => b.textContent.includes('Run screening'))
     await act(async () => screen.click())
     expect(mock.api).toHaveBeenCalledWith('/me/screening-runs', { method: 'POST', body: { job_id: 'job-2' } })

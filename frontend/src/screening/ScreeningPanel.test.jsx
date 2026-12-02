@@ -108,12 +108,50 @@ describe('candidate screening (synthetic fixtures)', () => {
         )
         await mount()
         expect(container.textContent).toContain('Coverage by configuration')
-        const unavailable = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Screening unavailable')
-        expect(unavailable.disabled).toBe(true)
+        expect(container.textContent).toContain('Recorded from a live run.')
+        expect(container.textContent).toContain('The screening worker is offline.')
+        expect(container.textContent).not.toContain('Run screening again')
         workerStatus = 'ready'
         await click('Check again')
         expect(container.textContent).toContain('Run screening again')
         expect(mock.api.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
+    })
+    it('shows the requirements that gained credit and keeps unrelated evidence in the collapsed audit', async () => {
+        const improved = {
+            ...result,
+            configurations: {
+                B: { status: 'ready', score: 0, advances: false },
+                BU: { status: 'ready', score: 0, advances: false },
+                BT: { status: 'ready', score: 0, advances: false },
+                BTU: { status: 'ready', score: 0.5, advances: true },
+            },
+            contributions: [{ requirement_uri: 'skill:python', requirement_weight: 1, credits: { B: 0, BU: 0, BT: 0, BTU: 0.5 } }],
+            evidence: [
+                { ...result.evidence[0], uri: 'skill:unrelated' },
+                { ...result.evidence[3] },
+                {
+                    evidence_id: '5',
+                    origin: 'T_both',
+                    status: 'accepted',
+                    uri: 'skill:python',
+                    credit: 0.5,
+                    source: source('combined quote'),
+                },
+            ],
+        }
+        mock.latest.mockResolvedValue(run('done', { result: improved }))
+        mock.api.mockResolvedValue(capabilities)
+        await mount()
+        const [requirement, audit] = container.querySelectorAll('details')
+        expect(requirement.querySelector('summary').textContent).toContain('Python · +0.5 credit · Highest credit with both stages')
+        expect(requirement.open).toBe(false)
+        requirement.querySelector('summary').click()
+        expect(requirement.open).toBe(true)
+        expect(requirement.textContent).toContain('combined quote')
+        expect(requirement.textContent).not.toContain('direct quote')
+        expect(audit.open).toBe(false)
+        expect(audit.textContent).toContain('direct quote')
+        expect(container.textContent).not.toContain('unverified forbidden text')
     })
     it('restores the latest verified run and shows current worker progress without posting', async () => {
         const progress = { stage: 'U', detail: 'Resolving an unresolved term with the model' }
@@ -157,7 +195,7 @@ describe('candidate screening (synthetic fixtures)', () => {
             'direct quote',
             'resolved quote',
             'inferred quote',
-            'semantic support',
+            'Semantic support requires review.',
             'Model inference is experimental.',
         ])
             expect(container.textContent).toContain(text)
@@ -257,7 +295,7 @@ it('rejects wrong-pair responses and explicitly labels a frozen replay', async (
     wrong = false
     await click('Retry status')
     await act(async () => vi.advanceTimersByTimeAsync(0))
-    expect(container.textContent).toContain('Frozen replay (historical, not fresh inference)')
+    expect(container.textContent).toContain('Frozen replay of a historical run.')
 })
 
 it('does not expose a late request response after changing candidate or job', async () => {
