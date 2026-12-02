@@ -115,7 +115,7 @@ function Applicants({ jobId, items }) {
                                 </button>
                             </>
                         ) : (
-                            <Pill tone="muted">{a.screening_status === 'waiting' ? 'Waiting for requirements' : 'Being screened'}</Pill>
+                            <Pill tone="muted">Being screened</Pill>
                         )}
                     </li>
                 ))}
