@@ -1,15 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Heart, RefreshCw, Search, Sparkles, Upload } from 'lucide-react'
 import { api } from '../api'
-import { careerPlan, completeness, growthAreas, isSuggested, rankJobs, whyLine, STRONG_ALIGNMENT } from '../careerMatch/matching'
+import { completeness } from '../careerMatch/matching'
 import { loadSaved, storeSaved } from '../careerMatch/savedJobs'
 import { deriveSkills } from '../profile/adapters'
 import { EMPLOYMENT_TYPES, WORK_MODES, employmentLabel, workModeLabel } from '../format'
 import { Link, navigate } from '../router'
 import { useSession } from '../session'
-import { Dialog, EmptyState, ErrorState, LoginRequired, Page, PageHeader, Pill, SkeletonGrid, Toast } from '../ui'
+import { Dialog, EmptyState, ErrorState, LoginRequired, Page, PageHeader, Pill, Toast } from '../ui'
 import styles from './CareerMatch.module.css'
 
+const PAGE_SIZE = 20
+const REFRESH_MS = 5000
 const MAX_RESUME_BYTES = 5 * 1024 * 1024
 const RESUME_ACCEPT = '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const initials = (name) =>
@@ -21,18 +23,24 @@ const initials = (name) =>
         .join('')
         .toUpperCase() || '—'
 
-function Stat({ label, value, caption }) {
+export function formatScore(score) {
+    return typeof score === 'number' && Number.isFinite(score) ? score.toFixed(4) : 'Unavailable'
+}
+
+function ModelIdentity({ model }) {
+    if (!model) return null
     return (
-        <div className={styles.stat}>
-            <p className={styles.statLabel}>{label}</p>
-            <strong className={styles.statValue}>{value}</strong>
-            <span className={styles.statCaption}>{caption}</span>
-        </div>
+        <p className={styles.footnote}>
+            Model: {model.name} · Score type: {model.score_type}
+            {model.checkpoint ? ` · Checkpoint: ${model.checkpoint}` : ''}
+            {model.revision ? ` · Revision: ${model.revision}` : ''}
+            {model.experimental ? ' · Experimental' : ''}
+        </p>
     )
 }
 
-function JobCard({ job, saved, onToggleSave, onViewFit }) {
-    const hasScore = job.alignment !== null
+function JobCard({ item, saved, onToggleSave, onViewFit }) {
+    const { job, rank, score } = item
     return (
         <article className={styles.job}>
             <div className={styles.jobTop}>
@@ -48,35 +56,18 @@ function JobCard({ job, saved, onToggleSave, onViewFit }) {
                         <p className={styles.jobMeta}>{employmentLabel(job.employment_type)}</p>
                     </div>
                 </div>
-                <span className={`${styles.score} ${hasScore ? '' : styles.scoreNone}`}>
-                    {hasScore ? `${job.alignment}% skill alignment*` : 'No required skills listed'}
+                <span className={`${styles.score} ${styles.scoreNone}`}>
+                    Rank {rank} · Score {formatScore(score)}
                 </span>
             </div>
-            {(job.matched.length > 0 || job.missing.length > 0) && (
-                <div className={styles.chips}>
-                    {job.matched.map((s) => (
-                        <span key={`m-${s}`} className={`${styles.chip} ${styles.chipMatch}`}>
-                            ✓ {s}
-                        </span>
-                    ))}
-                    {job.missing.map((s) => (
-                        <span key={`g-${s}`} className={`${styles.chip} ${styles.chipGrowth}`}>
-                            Growth area: {s}
-                        </span>
-                    ))}
-                </div>
-            )}
             <div className={styles.jobBottom}>
-                <p className={styles.why}>
-                    <strong>Why suggested:</strong> {whyLine(job)}
-                </p>
+                <p className={styles.why}>Evidence: {item.evidence_status?.replaceAll('_', ' ') || 'unavailable'}</p>
                 <div className={styles.jobActions}>
                     <button type="button" className="btn outlined small" onClick={() => onToggleSave(job.id)} aria-pressed={saved}>
-                        <Heart size={14} aria-hidden="true" fill={saved ? 'currentColor' : 'none'} />
-                        {saved ? 'Saved' : 'Save'}
+                        <Heart size={14} aria-hidden="true" fill={saved ? 'currentColor' : 'none'} /> {saved ? 'Saved' : 'Save'}
                     </button>
                     <button type="button" className="btn contained small" onClick={() => onViewFit(job)}>
-                        View fit →
+                        View fit
                     </button>
                 </div>
             </div>
@@ -84,70 +75,295 @@ function JobCard({ job, saved, onToggleSave, onViewFit }) {
     )
 }
 
-export default function CareerMatchPage() {
-    const { user, isLoggedIn, isCandidate } = useSession()
-    const [profile, setProfile] = useState(null)
-    const [jobs, setJobs] = useState([])
-    const [loading, setLoading] = useState(true)
-    const [error, setError] = useState(null)
-    const [toast, setToast] = useState(null)
+function Explanation({ data }) {
+    const attribution =
+        data.attribution_method === 'gnnexplainer'
+            ? 'GNNExplainer (experimental)'
+            : (data.attribution_method || 'not computed').replaceAll('_', ' ')
+    return (
+        <div>
+            <ModelIdentity model={data.model} />
+            <p>
+                <strong>Explanation status:</strong> {data.explanation_status?.replaceAll('_', ' ') || 'unavailable'}
+            </p>
+            <p>
+                <strong>Evidence kind:</strong> {(data.evidence_kind || 'unavailable').replaceAll('_', ' ')}.{' '}
+                <strong>Score attribution:</strong> {attribution}.
+            </p>
+            <p className={styles.footnote}>
+                Document evidence identifies source text; it does not establish what caused the model score. Not evidenced does not mean you
+                lack a skill.
+            </p>
+            <p>
+                <strong>Requirements evidenced:</strong> {data.matched_skills?.length ? data.matched_skills.join(', ') : 'None reported'}
+            </p>
+            <p>
+                <strong>Requirements not evidenced:</strong>{' '}
+                {data.not_evidenced_skills?.length ? data.not_evidenced_skills.join(', ') : 'None reported'}
+            </p>
+            {data.evidence?.length > 0 && (
+                <>
+                    <h3>Source evidence</h3>
+                    <ul className={styles.dialogList}>
+                        {data.evidence.map((item, index) => (
+                            <li key={`${item.source_id}-${item.start}-${index}`}>
+                                <strong>{item.requirement}</strong> — {item.source_kind}{' '}
+                                <blockquote className={styles.quote}>{item.quote}</blockquote>
+                            </li>
+                        ))}
+                    </ul>
+                </>
+            )}
+            {data.graph_paths?.length > 0 && (
+                <>
+                    <h3>Supplied graph paths</h3>
+                    <p className={styles.footnote}>Paths are not proof of causal score attribution.</p>
+                    <ul className={styles.dialogList}>
+                        {data.graph_paths.map((path, index) => (
+                            <li key={index}>
+                                <code>{typeof path === 'string' ? path : JSON.stringify(path)}</code>
+                            </li>
+                        ))}
+                    </ul>
+                </>
+            )}
+        </div>
+    )
+}
 
+export default function CareerMatchPage() {
+    const session = useSession()
+    return <CareerMatchContent key={session.user?.id || 'signed-out'} session={session} />
+}
+
+function CareerMatchContent({ session }) {
+    const { user, isLoggedIn, isCandidate } = session
+    const [profile, setProfile] = useState(null)
+    const [profileError, setProfileError] = useState(null)
+    const [runId, setRunId] = useState(null)
+    const [runStatus, setRunStatus] = useState('loading')
+    const [runError, setRunError] = useState(null)
+    const [model, setModel] = useState(null)
+    const [page, setPage] = useState(null)
+    const [busy, setBusy] = useState(false)
+    const [requesting, setRequesting] = useState(false)
+    const [hasRequested, setHasRequested] = useState(false)
+    const [reload, setReload] = useState(0)
+    const [pollVersion, setPollVersion] = useState(0)
     const [tab, setTab] = useState('all')
     const [input, setInput] = useState('')
     const [q, setQ] = useState('')
     const [employmentType, setEmploymentType] = useState('')
     const [workMode, setWorkMode] = useState('')
-
+    const [offset, setOffset] = useState(0)
     const [saved, setSaved] = useState(() => new Set(loadSaved()))
     const [fit, setFit] = useState(null)
-    const [planOpen, setPlanOpen] = useState(false)
+    const [explanation, setExplanation] = useState(null)
+    const [explanationError, setExplanationError] = useState(null)
+    const [toast, setToast] = useState(null)
     const [uploading, setUploading] = useState(false)
     const fileInput = useRef(null)
+    const requestSequence = useRef(0)
+    const listSequence = useRef(0)
     const matchesRef = useRef(null)
+    const eligible = isLoggedIn && isCandidate && Boolean(user?.id)
 
     useEffect(() => storeSaved(saved), [saved])
-
-    // Debounce the search box.
     useEffect(() => {
-        const t = setTimeout(() => setQ(input.trim()), 300)
-        return () => clearTimeout(t)
+        const timer = setTimeout(() => {
+            setQ(input.trim())
+            setOffset(0)
+        }, 300)
+        return () => clearTimeout(timer)
     }, [input])
-
-    const load = useCallback(async () => {
-        setLoading(true)
-        setError(null)
-        try {
-            const [prof, jobsResp] = await Promise.all([
-                api('/profiles/me').catch((err) => {
-                    if (err.code === 'profile_not_found') return null
-                    throw err
-                }),
-                api('/jobs', { params: { q, employment_type: employmentType, work_mode: workMode, limit: 100 } }),
-            ])
-            setProfile(prof)
-            setJobs(jobsResp.items || [])
-        } catch (err) {
-            setError(err.message || 'Unable to load your matches. Please try again later.')
-        } finally {
-            setLoading(false)
+    useEffect(() => {
+        let active = true
+        if (!eligible) {
+            setProfile(null)
+            return () => {
+                active = false
+            }
         }
-    }, [q, employmentType, workMode])
+        api('/profiles/me').then(
+            (value) => {
+                if (active) {
+                    setProfile(value)
+                    setProfileError(null)
+                }
+            },
+            (err) => {
+                if (active) {
+                    setProfile(null)
+                    setProfileError(err.code === 'profile_not_found' ? null : err.message)
+                }
+            }
+        )
+        return () => {
+            active = false
+        }
+    }, [eligible, user?.id, reload])
+
+    // Every effect owns one request chain and schedules the next only after it settles.
+    // Cleanup invalidates late results when filters, account, run, or component change.
+    useEffect(() => {
+        if (!eligible || requesting || (hasRequested && !runId)) return undefined
+        let active = true
+        const sequence = ++listSequence.current
+        const load = async () => {
+            try {
+                const result = await api('/me/matches', {
+                    params: { run_id: runId, q, employment_type: employmentType, work_mode: workMode, limit: PAGE_SIZE, offset },
+                })
+                if (!active || sequence !== listSequence.current) return
+                setPage(result.status === 'done' ? result : null)
+                setModel(result.model || null)
+                setRunStatus(result.status)
+                if (result.status !== 'failed') setRunError(null)
+                if (!runId && result.run_id) {
+                    setRunId(result.run_id)
+                }
+                if (result.status !== 'done') setFit(null)
+            } catch (err) {
+                if (!active || sequence !== listSequence.current) return
+                setPage(null)
+                setFit(null)
+                setRunStatus('unavailable')
+                setRunError(err.message || 'Unable to load matches.')
+            }
+        }
+        setBusy(true)
+        load().finally(() => {
+            if (active) setBusy(false)
+        })
+        return () => {
+            active = false
+        }
+    }, [eligible, user?.id, runId, q, employmentType, workMode, offset, reload, requesting, hasRequested])
+
+    // Poll the exact requested run, without overlapping calls. Recheck completed runs to
+    // detect edits made in another tab; a stale run immediately hides its old evidence.
+    useEffect(() => {
+        if (!eligible || !runId) return undefined
+        let active = true
+        let timer
+        const poll = async () => {
+            try {
+                const run = await api(`/me/matching-runs/${encodeURIComponent(runId)}`)
+                if (!active) return
+                setModel(run.model || null)
+                setRunStatus(run.status)
+                setRunError(run.status === 'failed' ? run.error?.message || 'The matching run failed.' : null)
+                if (run.status !== 'done') {
+                    listSequence.current += 1
+                    setPage(null)
+                    setFit(null)
+                }
+                if (run.status === 'done') setReload((n) => n + 1)
+                if (['requested', 'running', 'done'].includes(run.status)) timer = setTimeout(poll, REFRESH_MS)
+            } catch (err) {
+                if (!active) return
+                listSequence.current += 1
+                setPage(null)
+                setFit(null)
+                setRunStatus('unavailable')
+                setRunError(err.message || 'Unable to check the matching run.')
+            }
+        }
+        timer = setTimeout(poll, runStatus === 'requested' || runStatus === 'running' ? 0 : REFRESH_MS)
+        return () => {
+            active = false
+            clearTimeout(timer)
+        }
+    }, [eligible, user?.id, runId, pollVersion])
 
     useEffect(() => {
-        if (isLoggedIn && isCandidate) load()
-        else setLoading(false)
-    }, [isLoggedIn, isCandidate, load])
+        const refresh = () => {
+            if (document.visibilityState === 'visible') {
+                setReload((n) => n + 1)
+                setPollVersion((n) => n + 1)
+            }
+        }
+        window.addEventListener('focus', refresh)
+        document.addEventListener('visibilitychange', refresh)
+        return () => {
+            window.removeEventListener('focus', refresh)
+            document.removeEventListener('visibilitychange', refresh)
+        }
+    }, [])
 
-    const closeToast = useCallback(() => setToast(null), [])
+    useEffect(() => {
+        setExplanation(null)
+        setExplanationError(null)
+        if (!fit || !runId || !user?.id || runStatus !== 'done') return undefined
+        let active = true
+        api('/matches/explanation', { params: { run_id: runId, candidate_id: user.id, job_id: fit.id } }).then(
+            (result) => {
+                if (!active) return
+                if (result.run_id !== runId || result.candidate_id !== user.id || result.job_id !== fit.id) {
+                    setExplanationError('The explanation does not match this result. Please retry.')
+                    return
+                }
+                setExplanation(result)
+            },
+            (err) => {
+                if (!active) return
+                if (err.code === 'matching_result_stale' || err.code === 'matching_evidence_invalid') {
+                    listSequence.current += 1
+                    setPage(null)
+                    setFit(null)
+                    if (err.code === 'matching_result_stale') setRunStatus('stale')
+                    else {
+                        setRunStatus('unavailable')
+                        setRunError('Source evidence could not be validated. Recompute matches or try again later.')
+                    }
+                    return
+                }
+                setExplanationError(err.message || 'Explanation unavailable.')
+            }
+        )
+        return () => {
+            active = false
+        }
+    }, [fit, runId, user?.id, runStatus])
 
-    const skills = useMemo(() => deriveSkills(profile?.sections), [profile])
-    // Jobs ranked by alignment against the profile's skills, highest first.
-    const ranked = useMemo(() => rankJobs(jobs, skills), [jobs, skills])
-    const suggested = useMemo(() => ranked.filter(isSuggested), [ranked])
-    const strong = suggested.filter((j) => (j.alignment ?? 0) >= STRONG_ALIGNMENT)
-    const complete = useMemo(() => completeness(profile), [profile])
-    const growth = useMemo(() => growthAreas(ranked), [ranked])
-    const plan = useMemo(() => careerPlan(ranked), [ranked])
+    const requestMatches = async () => {
+        if (requesting) return
+        const sequence = ++requestSequence.current
+        listSequence.current += 1
+        setHasRequested(true)
+        setRequesting(true)
+        setModel(null)
+        setRunStatus('requested')
+        setRunError(null)
+        setPage(null)
+        setFit(null)
+        setRunId(null)
+        setOffset(0)
+        try {
+            const result = await api('/me/matching-runs', { method: 'POST', body: {} })
+            if (sequence !== requestSequence.current) return
+            setModel(result.model)
+            setRunId(result.run_id)
+            setRunStatus(result.status)
+        } catch (err) {
+            if (sequence !== requestSequence.current) return
+            if (err.code === 'matching_run_in_progress' && err.details?.run_id) {
+                setRunId(err.details.run_id)
+                setRunStatus('requested')
+            } else {
+                setRunStatus('unavailable')
+                setRunError(err.message || 'Unable to request matching.')
+            }
+        } finally {
+            if (sequence === requestSequence.current) setRequesting(false)
+        }
+    }
+    useEffect(
+        () => () => {
+            requestSequence.current += 1
+        },
+        [user?.id]
+    )
 
     const toggleSave = (id) =>
         setSaved((prev) => {
@@ -156,17 +372,11 @@ export default function CareerMatchPage() {
             else next.add(id)
             return next
         })
-
-    // The visible list: the recommended (suggested) jobs, or the saved ones, under the current filters.
-    // Server-side q / type / mode already applied; the saved tab filters the ranked list by id.
-    const visible = tab === 'saved' ? ranked.filter((j) => saved.has(j.id)) : suggested
-    const savedCount = saved.size
-
-    const refresh = () => {
-        load()
-        setToast({ severity: 'success', message: 'Recommendations refreshed.' })
-    }
-
+    const skills = useMemo(() => deriveSkills(profile?.sections), [profile])
+    const complete = useMemo(() => completeness(profile), [profile])
+    const visible = tab === 'saved' ? (page?.items || []).filter((item) => saved.has(item.job.id)) : page?.items || []
+    const closeToast = useCallback(() => setToast(null), [])
+    const closeFit = useCallback(() => setFit(null), [])
     const upload = async (event) => {
         const file = event.target.files?.[0]
         event.target.value = ''
@@ -180,72 +390,80 @@ export default function CareerMatchPage() {
             const form = new FormData()
             form.append('file', file)
             await api('/resumes', { method: 'POST', form })
-            setToast({ severity: 'success', message: 'Resume uploaded. Review your skills on your profile.' })
+            setPage(null)
+            setFit(null)
+            setRunStatus('stale')
+            setToast({
+                severity: 'success',
+                message: 'Resume uploaded. Review your profile and run matching again if your inputs changed.',
+            })
         } catch (err) {
-            setToast({ severity: 'error', message: err.message || 'Upload failed. Please try again.' })
+            setToast({ severity: 'error', message: err.message || 'Upload failed.' })
         } finally {
             setUploading(false)
         }
     }
 
-    const createPlan = () => {
-        if (plan.length === 0) {
-            setToast({
-                severity: 'success',
-                message: 'No growth areas across your suggested roles — your skills already cover their requirements.',
-            })
-            return
-        }
-        setPlanOpen(true)
-    }
-
     let body
     if (!isLoggedIn) body = <LoginRequired message="Please log in to see your CareerMatch suggestions." />
     else if (!isCandidate) body = <EmptyState>CareerMatch is available to student and candidate accounts.</EmptyState>
-    else if (loading) body = <SkeletonGrid count={3} height={180} />
-    else if (error) body = <ErrorState message={error} onRetry={load} />
     else
         body = (
             <>
                 <section className={styles.hero}>
                     <p className={styles.eyebrow}>YOUR AI CAREER COPILOT</p>
                     <h2 className={styles.heroTitle}>Find the right role. Build the skills to get there.</h2>
-                    <p className={styles.heroText}>
-                        Explore personalized opportunities, understand qualification gaps, and prepare for your next career step.
-                    </p>
+                    <p className={styles.heroText}>Explore ranked opportunities and review the source evidence for each role.</p>
                     <button
                         type="button"
                         className="btn contained"
                         onClick={() => matchesRef.current?.scrollIntoView({ behavior: 'smooth' })}
                     >
-                        Explore matches →
+                        Explore matches
                     </button>
                 </section>
-
                 <div className={styles.stats}>
-                    <Stat label="Suggested opportunities" value={suggested.length} caption="Based on your profile" />
-                    <Stat label="Strong skill matches" value={strong.length} caption="Across suggested roles" />
-                    <Stat
-                        label="Profile completeness"
-                        value={`${complete.percent}%`}
-                        caption={complete.firstMissing ? `Add ${complete.firstMissing} to improve` : 'Your profile is complete'}
-                    />
-                    <Stat label="Saved opportunities" value={savedCount} caption="Your shortlist" />
+                    <div className={styles.stat}>
+                        <p className={styles.statLabel}>Ranked opportunities</p>
+                        <strong className={styles.statValue}>{page?.total ?? '—'}</strong>
+                        <span className={styles.statCaption}>Current filters</span>
+                    </div>
+                    <div className={styles.stat}>
+                        <p className={styles.statLabel}>Run status</p>
+                        <strong className={styles.statValue}>{runStatus.replaceAll('_', ' ')}</strong>
+                        <span className={styles.statCaption}>Current matching run</span>
+                    </div>
+                    <div className={styles.stat}>
+                        <p className={styles.statLabel}>Profile completeness</p>
+                        <strong className={styles.statValue}>{profile ? `${complete.percent}%` : '—'}</strong>
+                        <span className={styles.statCaption}>
+                            {complete.firstMissing ? `Add ${complete.firstMissing} to improve` : 'Your profile'}
+                        </span>
+                    </div>
+                    <div className={styles.stat}>
+                        <p className={styles.statLabel}>Saved opportunities</p>
+                        <strong className={styles.statValue}>{saved.size}</strong>
+                        <span className={styles.statCaption}>Your shortlist</span>
+                    </div>
                 </div>
-
                 <div className={styles.layout}>
                     <section ref={matchesRef}>
                         <div className={styles.panel}>
                             <div className={styles.panelHead}>
                                 <div>
                                     <h2 className={styles.panelTitle}>Opportunities for you</h2>
-                                    <p className={styles.panelSub}>Transparent skill-based suggestions, not automated hiring decisions.</p>
+                                    <p className={styles.panelSub}>Server-ranked suggestions, not automated hiring decisions.</p>
                                 </div>
-                                <button type="button" className={styles.linkBtn} onClick={refresh}>
-                                    <RefreshCw size={14} aria-hidden="true" /> Refresh
+                                <button
+                                    type="button"
+                                    className={styles.linkBtn}
+                                    onClick={requestMatches}
+                                    disabled={requesting || ['requested', 'running'].includes(runStatus)}
+                                >
+                                    <RefreshCw size={14} aria-hidden="true" /> {runId ? 'Recompute matches' : 'Find matches'}
                                 </button>
                             </div>
-
+                            <ModelIdentity model={model} />
                             <div className={styles.tabs} role="tablist" aria-label="Opportunity lists">
                                 <button
                                     type="button"
@@ -266,7 +484,6 @@ export default function CareerMatchPage() {
                                     Saved jobs
                                 </button>
                             </div>
-
                             <div className={styles.filters}>
                                 <div className={styles.searchWrap}>
                                     <Search size={16} aria-hidden="true" />
@@ -281,7 +498,10 @@ export default function CareerMatchPage() {
                                 <select
                                     className={styles.select}
                                     value={employmentType}
-                                    onChange={(e) => setEmploymentType(e.target.value)}
+                                    onChange={(e) => {
+                                        setEmploymentType(e.target.value)
+                                        setOffset(0)
+                                    }}
                                     aria-label="Employment type"
                                 >
                                     <option value="">All types</option>
@@ -294,7 +514,10 @@ export default function CareerMatchPage() {
                                 <select
                                     className={styles.select}
                                     value={workMode}
-                                    onChange={(e) => setWorkMode(e.target.value)}
+                                    onChange={(e) => {
+                                        setWorkMode(e.target.value)
+                                        setOffset(0)
+                                    }}
                                     aria-label="Work mode"
                                 >
                                     <option value="">Any location</option>
@@ -305,33 +528,89 @@ export default function CareerMatchPage() {
                                     ))}
                                 </select>
                             </div>
-
-                            {visible.length === 0 ? (
-                                <p className={styles.empty}>
-                                    {tab === 'saved'
-                                        ? 'You have not saved any opportunities yet.'
-                                        : skills.length === 0
-                                          ? 'Add a skills section to your profile to see suggestions matched to you.'
-                                          : 'No matching opportunities found.'}
+                            {busy && !page ? <p role="status">Loading matches…</p> : null}
+                            {runStatus === 'not_run' && <p className={styles.empty}>No matching run yet. Select Find matches to start.</p>}
+                            {['requested', 'running'].includes(runStatus) && (
+                                <p role="status" className={styles.empty}>
+                                    Matching {runStatus}. This page will update when the run finishes.
                                 </p>
-                            ) : (
-                                visible.map((job) => (
-                                    <JobCard
-                                        key={job.id}
-                                        job={job}
-                                        saved={saved.has(job.id)}
-                                        onToggleSave={toggleSave}
-                                        onViewFit={setFit}
-                                    />
-                                ))
                             )}
-                            <p className={styles.footnote}>
-                                *Skill alignment is the share of a job's required skills found on your profile. It is a suggestion, not a
-                                hiring decision.
-                            </p>
+                            {runStatus === 'failed' && <ErrorState message={runError || 'The matching run failed. Try again.'} />}
+                            {runStatus === 'stale' && (
+                                <p role="alert" className={styles.empty}>
+                                    Your profile, resume, or available jobs changed. Recompute matches to see current results.
+                                </p>
+                            )}
+                            {runStatus === 'unavailable' && (
+                                <ErrorState
+                                    message={runError || 'Matching is unavailable.'}
+                                    onRetry={() => {
+                                        if (!runId && hasRequested) requestMatches()
+                                        else {
+                                            setReload((n) => n + 1)
+                                            setPollVersion((n) => n + 1)
+                                        }
+                                    }}
+                                />
+                            )}
+                            {runStatus === 'done' && page && (
+                                <>
+                                    {tab === 'saved' && (
+                                        <p className={styles.footnote}>
+                                            Saved jobs on this results page. Use the page controls to see more.
+                                        </p>
+                                    )}
+                                    {visible.length ? (
+                                        visible.map((item) => (
+                                            <JobCard
+                                                key={item.job.id}
+                                                item={item}
+                                                saved={saved.has(item.job.id)}
+                                                onToggleSave={toggleSave}
+                                                onViewFit={(job) => {
+                                                    setExplanation(null)
+                                                    setExplanationError(null)
+                                                    setFit(job)
+                                                }}
+                                            />
+                                        ))
+                                    ) : (
+                                        <p className={styles.empty}>
+                                            {tab === 'saved'
+                                                ? 'No saved jobs on this page.'
+                                                : 'No matching opportunities found for these filters.'}
+                                        </p>
+                                    )}
+                                    <div className={styles.pagination}>
+                                        <button
+                                            type="button"
+                                            className="btn outlined small"
+                                            disabled={offset === 0 || busy}
+                                            onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+                                        >
+                                            Previous
+                                        </button>
+                                        <span>
+                                            {page.total
+                                                ? `${offset + 1}–${Math.min(offset + page.items.length, page.total)} of ${page.total}`
+                                                : '0 results'}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            className="btn outlined small"
+                                            disabled={offset + PAGE_SIZE >= page.total || busy}
+                                            onClick={() => setOffset(offset + PAGE_SIZE)}
+                                        >
+                                            Next
+                                        </button>
+                                    </div>
+                                    <p className={styles.footnote}>
+                                        Scores are uncalibrated ranking values, not percentages or hiring probabilities.
+                                    </p>
+                                </>
+                            )}
                         </div>
                     </section>
-
                     <section>
                         <div className={styles.panel}>
                             <div className={styles.panelHead}>
@@ -340,6 +619,7 @@ export default function CareerMatchPage() {
                                     Edit
                                 </Link>
                             </div>
+                            {profileError && <p role="alert">{profileError}</p>}
                             <div className={styles.profileTop}>
                                 <div className={styles.avatar} aria-hidden="true">
                                     {initials(profile?.personal?.fullName || user.email)}
@@ -354,13 +634,13 @@ export default function CareerMatchPage() {
                             </div>
                             <div className={styles.barRow}>
                                 <span>Profile completeness</span>
-                                <strong>{complete.percent}%</strong>
+                                <strong>{profile ? `${complete.percent}%` : '—'}</strong>
                             </div>
                             <div className={styles.barBg}>
-                                <div className={styles.barFill} style={{ width: `${complete.percent}%` }} />
+                                <div className={styles.barFill} style={{ width: `${profile ? complete.percent : 0}%` }} />
                             </div>
-                            <span className={styles.sectionLabel}>Skills identified</span>
-                            {skills.length > 0 ? (
+                            <span className={styles.sectionLabel}>Profile skills</span>
+                            {skills.length ? (
                                 <ul className={styles.skillChips}>
                                     {skills.map((s) => (
                                         <li key={s}>
@@ -369,7 +649,7 @@ export default function CareerMatchPage() {
                                     ))}
                                 </ul>
                             ) : (
-                                <p className={styles.uploadHint}>Add a skills section to your profile so matching can use it.</p>
+                                <p className={styles.uploadHint}>Add skills to your profile.</p>
                             )}
                             <div className={styles.upload}>
                                 <Upload size={22} className={styles.uploadIcon} aria-hidden="true" />
@@ -384,40 +664,19 @@ export default function CareerMatchPage() {
                                         {uploading ? 'Uploading…' : 'Upload your resume'}
                                     </button>
                                 </div>
-                                <p className={styles.uploadHint}>PDF or DOCX · Review extracted skills</p>
+                                <p className={styles.uploadHint}>PDF or DOCX · Review your profile</p>
                             </div>
                         </div>
-
                         <div className={styles.panel}>
-                            <div className={styles.panelHead}>
-                                <h2 className={styles.panelTitle}>AI screening assistant</h2>
-                                <span className={styles.advisory}>● Advisory</span>
-                            </div>
-                            {[
-                                ['Parse candidate profile', 'Extract skills, education, projects, experience'],
-                                ['Compare job requirements', 'Explain matching and missing qualifications'],
-                                ['Recommend development plan', 'Suggest courses, projects and interview prep'],
-                                ['Candidate-controlled applications', 'Students apply; employers make hiring decisions'],
-                            ].map(([title, text], i) => (
-                                <div key={title} className={styles.step}>
-                                    <span className={styles.stepNo} aria-hidden="true">
-                                        {i + 1}
-                                    </span>
-                                    <div>
-                                        <span className={styles.stepTitle}>{title}</span>
-                                        <span className={styles.stepText}>{text}</span>
-                                    </div>
-                                </div>
-                            ))}
-                            <button type="button" className="btn contained" style={{ width: '100%' }} onClick={createPlan}>
-                                <Sparkles size={16} aria-hidden="true" /> Create my career plan
-                            </button>
+                            <h2 className={styles.panelTitle}>About these results</h2>
+                            <p className={styles.panelSub}>
+                                Ranking scores and document evidence are separate. A source quote is not an explanation of a model's score.
+                            </p>
                         </div>
                     </section>
                 </div>
             </>
         )
-
     return (
         <Page>
             <PageHeader
@@ -434,14 +693,13 @@ export default function CareerMatchPage() {
                 }
             />
             {body}
-
             <Dialog
                 open={Boolean(fit)}
                 title={fit ? `${fit.title} — ${fit.company?.name || ''}` : ''}
-                onClose={() => setFit(null)}
+                onClose={closeFit}
                 actions={
                     <>
-                        <button type="button" className="btn outlined" onClick={() => setFit(null)}>
+                        <button type="button" className="btn outlined" onClick={closeFit}>
                             Close
                         </button>
                         {fit && (
@@ -452,45 +710,14 @@ export default function CareerMatchPage() {
                     </>
                 }
             >
-                {fit && (
-                    <div>
-                        <p style={{ marginTop: 0 }}>
-                            <strong>Skill alignment:</strong> {fit.alignment === null ? 'No required skills listed' : `${fit.alignment}%`}
-                        </p>
-                        <p>
-                            <strong>Matching skills:</strong> {fit.matched.length ? fit.matched.join(', ') : 'None yet'}
-                        </p>
-                        <p>
-                            <strong>Development areas:</strong> {fit.missing.length ? fit.missing.join(', ') : 'None'}
-                        </p>
-                        <p>
-                            <strong>Why suggested:</strong> {whyLine(fit)}
-                        </p>
-                        <p className={styles.footnote}>
-                            Full job description and your application are on the job page. No automated hiring decision is made.
-                        </p>
-                    </div>
+                {explanationError ? (
+                    <p role="alert">{explanationError}</p>
+                ) : explanation ? (
+                    <Explanation data={explanation} />
+                ) : (
+                    <p role="status">Loading explanation…</p>
                 )}
             </Dialog>
-
-            <Dialog
-                open={planOpen}
-                title="Your suggested career plan"
-                onClose={() => setPlanOpen(false)}
-                actions={
-                    <button type="button" className="btn contained" onClick={() => setPlanOpen(false)}>
-                        Got it
-                    </button>
-                }
-            >
-                <p style={{ marginTop: 0 }}>Based on the growth areas across your suggested roles ({growth.slice(0, 3).join(', ')}):</p>
-                <ul className={styles.dialogList}>
-                    {plan.map((step) => (
-                        <li key={step}>{step}</li>
-                    ))}
-                </ul>
-            </Dialog>
-
             <Toast toast={toast} onClose={closeToast} />
         </Page>
     )
