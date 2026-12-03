@@ -25,6 +25,8 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
+          # the stack's processes keep running to the end of the job, so no cache is pruned or saved
+          enable-cache: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
