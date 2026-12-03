@@ -1,0 +1,67 @@
+name: screening-e2e
+
+# The whole local stack on a runner (MongoDB with search, the careers API with screening on, the worker with the
+# development version, the stand-in LLM endpoint and the portal), seeded with public TalentCLEF data, then driven
+# in a headless browser through every screening flow. Screenshots (light and dark, 1280 and 375 pixels wide) and
+# a video of each flow are kept as the run's artifacts.
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "services/screening/**"
+      - "frontend/src/**"
+      - "backend/api/**"
+      - ".github/workflows/screening-e2e.yml"
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GLIBC_TUNABLES: glibc.pthread.rseq=1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install the API, the worker and the portal
+        run: |
+          pip install -r requirements.txt
+          (cd services/screening && uv sync --frozen)
+          (cd frontend && npm ci)
+      - name: Pinned ESCO files and models (cached by their pins)
+        uses: actions/cache@v4
+        with:
+          path: |
+            services/screening/.data/raw/esco
+            ~/.cache/huggingface/hub
+          key: screening-assets-${{ hashFiles('services/screening/screening/assets.py') }}
+      - run: cd services/screening && (uv run python -m screening.assets --check || uv run python -m screening.assets)
+      - name: Start the stack
+        run: BACKEND_PYTHON=python services/screening/tools/local_stack.sh
+      - name: Seed public demo data
+        run: cd services/screening && SCREENING_ENV=local uv run python tools/seed_demo.py
+      - name: Drive every flow in the browser
+        run: |
+          cd services/screening
+          uv run playwright install --with-deps chromium
+          SCREENING_ENV=local uv run python tools/e2e.py "$RUNNER_TEMP/e2e"
+      - name: Logs
+        if: always()
+        run: tail -n 80 services/screening/.data/logs/*.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screening-e2e
+          path: ${{ runner.temp }}/e2e
+          retention-days: 14

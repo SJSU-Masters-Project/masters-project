@@ -8,7 +8,7 @@ same way every time. Refuses to run outside a local or test environment.
     SCREENING_ENV=local uv run python tools/seed_demo.py --apply 36044     # candidates apply to the open job whose
                                                                             # description is that TalentCLEF job
 
-The employer account posts the jobs and freezes the requirements the worker proposes; candidate accounts upload
+The employer account posts the jobs and saves the requirements the worker proposes; candidate accounts upload
 their resumes as Word files and apply. The main demo candidate (demo.candidate@example.com) gets resume 10004 and
 does not apply, so the demo can show applying. `--docx DIR` writes the resumes used here as Word files.
 """
@@ -34,6 +34,7 @@ JOBS = {  # TalentCLEF job id -> candidates (resume ids) who apply
     "37020": ["11525", "14802", "14123", "18064"],
 }
 LATER = {"36044": ["3207", "3487", "1575", "4303", "988"]}  # posted during the demo, then --apply
+NOTICE = {"notice_accepted": True}  # the candidate has read the notice shown before applying
 JOB_SKILLS = {"32447": ["HVAC design", "AutoCAD"], "37020": ["budget management", "facility management"]}
 
 
@@ -90,6 +91,10 @@ def upload(email, resume_id):
     return call("POST", "/resumes", email, "candidate", form=(f"resume_{resume_id}.docx", as_docx(text)))
 
 
+def proposed(requirements):
+    return requirements if requirements["status"] == "proposed" else None
+
+
 def wait_for(fn, what, timeout=600):
     start = time.time()
     while time.time() - start < timeout:
@@ -120,8 +125,9 @@ def main():
             "employment_type": "full_time", "openings": 2,
             "skills": [{"name": s, "required": True} for s in JOB_SKILLS[jid]]})
         path = f"/jobs/{job['id']}/requirements"
-        wait_for(lambda p=path: call("GET", p, EMPLOYER, "employer")["status"] != "pending", f"requirements of {title}")
-        call("POST", f"/jobs/{job['id']}/requirements/freeze", EMPLOYER, "employer", body={})
+        proposal = wait_for(lambda p=path: proposed(call("GET", p, EMPLOYER, "employer")), f"requirements of {title}")
+        keep = [{"esco_uri": r["esco_uri"], "weight": r["weight"]} for r in proposal["proposed"]]
+        call("PUT", path, EMPLOYER, "employer", body={"requirements": keep})
         call("POST", f"/jobs/{job['id']}/publish", EMPLOYER, "employer")
         posted[jid] = job["id"]
         print(f"job {title}: posted, requirements frozen, published")
@@ -132,7 +138,7 @@ def main():
         for rid in people:
             email = f"candidate.{rid}@example.com"
             upload(email, rid)
-            call("POST", f"/jobs/{posted[jid]}/applications", email, "candidate")
+            call("POST", f"/jobs/{posted[jid]}/applications", email, "candidate", body=NOTICE)
         print(f"{len(people)} candidates applied to job {jid}")
 
 
@@ -177,7 +183,7 @@ def apply_later(tc_job):
     for rid in LATER[tc_job]:
         email = f"candidate.{rid}@example.com"
         upload(email, rid)
-        call("POST", f"/jobs/{job['id']}/applications", email, "candidate")
+        call("POST", f"/jobs/{job['id']}/applications", email, "candidate", body=NOTICE)
         print(f"{email} applied to {title}")
         time.sleep(1.5)
 

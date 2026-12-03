@@ -21,6 +21,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "playwright==1.49.1",
     "pytest>=9.1.1",
     "pyyaml>=6",
     "ruff>=0.8",
