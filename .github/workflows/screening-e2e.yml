@@ -59,6 +59,9 @@ jobs:
       - name: Logs
         if: always()
         run: tail -n 80 services/screening/.data/logs/*.log
+      - name: Stop the stack
+        if: always()
+        run: services/screening/tools/local_stack.sh stop
       - uses: actions/upload-artifact@v4
         if: always()
         with:
