@@ -23,10 +23,11 @@ def ensure_indexes(db):
     db.inference_cache.create_index("key", unique=True)
     db.inference_cache.create_index([("pipeline_version", ASCENDING)])
     db.llm_calls.create_index("created_at")
+    # the same names as the careers API's indexes (backend/api/indexes.py), which may create them first
     db.extracted_skills.create_index([("entity_id", ASCENDING), ("backend", ASCENDING),
-                                      ("pipeline_version", ASCENDING)], unique=True)
+                                      ("pipeline_version", ASCENDING)], unique=True, name="entity")
     db.match_evaluations.create_index([("application_id", ASCENDING), ("screen_revision", ASCENDING),
-                                       ("pipeline_version", ASCENDING)], unique=True)
+                                       ("pipeline_version", ASCENDING)], unique=True, name="application_revision")
 
 
 def nightly(db, now=None):

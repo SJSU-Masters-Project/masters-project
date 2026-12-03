@@ -181,6 +181,19 @@ def admin(browser):
     r.close()
 
 
+def logs_hold_no_resume_text():
+    """No service log may contain a sentence of a resume the flows uploaded."""
+    import pandas as pd
+    texts = pd.read_parquet(SVC / "fixtures" / "parity" / "resumes.parquet").set_index("id").text
+    sentences = {line.strip() for rid in ("10015", "3207", "3487", "1575", "4303", "988")
+                 for line in texts[rid].splitlines() if len(line.strip()) > 40}
+    logs = "\n".join(p.read_text(errors="replace") for p in (SVC / ".data" / "logs").glob("*.log"))
+    found = [s for s in sentences if s in logs]
+    if found:
+        raise SystemExit(f"{len(found)} resume sentences appear in the service logs, e.g. {found[0][:60]!r}")
+    print(f"logs checked: none of {len(sentences)} resume sentences appear")
+
+
 def main():
     files = OUT / "files"
     subprocess.run(["uv", "run", "python", "tools/seed_demo.py", "--docx", str(files)], cwd=SVC, check=True,
@@ -198,6 +211,7 @@ def main():
                         page.screenshot(path=str(OUT / "failed.png"), full_page=True)
                 raise
         browser.close()
+    logs_hold_no_resume_text()
     print(f"every flow passed; screenshots and videos in {OUT}")
 
 
