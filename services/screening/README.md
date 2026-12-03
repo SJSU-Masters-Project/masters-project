@@ -33,6 +33,34 @@ SCREENING_ENV=local uv run python tools/seed_demo.py           # jobs, resumes a
 
 Open http://localhost:5173 and sign in as the candidate or the employer. Stop with `tools/local_stack.sh stop`.
 
+## How work is queued
+
+Work runs through the `tasks` collection in MongoDB (`screening/queue.py`). The API, the worker and the scheduler
+create tasks; the worker leases them. These rules are referred to by number in the code:
+
+1. **Enqueue** is an upsert on `(kind, key)` inside the transaction of the change that needs the work. A new or
+   finished task is queued with its counters cleared; a dead one stays dead until requeued; a running one is asked
+   to run once more. Work for an inactive user or a deleted resume is not queued (purges always are).
+2. **Leasing** takes the most urgent due task of the worker's kinds and pipeline version in one atomic update,
+   under a new random lease token, for 10 minutes.
+3. **The scheduler** (every minute) returns expired leases to the queue, marks tasks that used five attempts
+   `dead`, and moves queued tasks of a retired version to the active one.
+4. **Renewal** extends a lease every 2 minutes, for at most 30 minutes from leasing (from the last batch, for
+   batched tasks), so a hung task loses its lease.
+5. **Right after leasing**, a task whose user or resume is gone ends `cancelled` before any work.
+6. **Completion** is one transaction that checks the lease token, the owner, the active version and, for screens,
+   the application's current revision, and writes every derived document. A completion that has lost its lease
+   writes nothing.
+7. **Transactions** use the driver's retries for transient errors; calls outside MongoDB happen after commit.
+8. **Failures** return the task with backoff (1, 4, 16, 64 minutes); the fifth makes it `dead`, which applies its
+   effect (an application `cannot_screen`, a failed requirement proposal the employer can retry).
+9. **Outages** of the LLM endpoint or the knowledge search return the task in 5 minutes without counting an
+   attempt, and never store a result; after 24 hours of outage, returns count.
+10. **Dependencies.** A screen waits for its resume's extraction and resolution and for the job's saved
+    requirements, queueing what is missing; a finished resolution wakes the screens of its applications.
+11. **Batched tasks** (`job.requirements_apply`, `version.reprocess`) work in fenced batches of 400 that record
+    their progress, so a retry continues where it stopped; on shutdown they stop at a batch boundary.
+
 ## Tests
 
 ```bash

@@ -3,7 +3,7 @@ lease while working, runs the scheduler sweep every minute, and reports progress
 
     SCREENING_VERSION=v1-off python -m screening.worker
 
-At start it activates its version if an activation was requested (design 7.5); it leases nothing while its
+At start it activates its version if an activation was requested; it leases nothing while its
 version is neither active nor requested. For a version with its agents on, it leases `resume.resolve` only while
 the version's knowledge snapshot checks out, and LLM work only while the pinned endpoint does.
 
@@ -128,7 +128,7 @@ class Worker:
             metrics.emit("llm_budget_stop", 1)
             log.error("task %s %s: %s; LLM work paused", task["kind"], task["_id"], e)
             q.outage(self.db, task, str(e))
-        except (Outage, SearchOutage) as e:  # rule 9: back in 5 minutes, attempt taken back
+        except (Outage, SearchOutage) as e:  # queue rule 9: back in 5 minutes, attempt taken back
             metrics.emit("dependency_outage", 1, kind=task["kind"], dependency=type(e).__name__)
             log.warning("task %s %s: dependency outage: %s", task["kind"], task["_id"], e)
             q.outage(self.db, task, f"{type(e).__name__}: {e}")

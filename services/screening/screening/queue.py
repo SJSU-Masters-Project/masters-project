@@ -2,7 +2,7 @@
 
 A task is created by an upsert inside the transaction that makes the work necessary, leased by one worker at a
 time under a random lease token, and finished in one transaction that also checks the token, so a worker that has
-lost its lease can never write a result. Every rule here is one of the design's queue rules; the tests in
+lost its lease can never write a result. Every rule here is one of the queue rules listed in the README; the tests in
 tests/test_queue.py exercise each of them.
 """
 import uuid
@@ -84,7 +84,7 @@ def _reset(field, default):
 
 
 def enqueue(db, kind, key, *, session=None, user_id=None, resume_id=None, company_id=None, priority=0):
-    """Upsert a task (design rule 1). Returns the task document, or None when the owner is gone. Callers pass the
+    """Upsert a task (queue rule 1). Returns the task document, or None when the owner is gone. Callers pass the
     session of the business transaction the task belongs to."""
     probe = {"kind": kind, "user_id": user_id, "resume_id": resume_id}
     if kind not in PURGE_KINDS and not owner_is_live(db, probe, session):
@@ -121,7 +121,7 @@ def revive(db, task_id, *, session=None):
 # Rules 2 and 4: leasing and renewal ----------------------------------------------------------------------------
 
 def lease(db, kinds, version=None):
-    """Atomically take the most urgent due queued task of these kinds (design rule 2), or None."""
+    """Atomically take the most urgent due queued task of these kinds (queue rule 2), or None."""
     versioned = [k for k in kinds if k in VERSIONED]
     plain = [k for k in kinds if k not in VERSIONED]
     match = []
@@ -139,7 +139,7 @@ def lease(db, kinds, version=None):
 
 
 def renew(db, task):
-    """Extend the lease (design rule 4); refused once 30 minutes have passed since the lease began."""
+    """Extend the lease (queue rule 4); refused once 30 minutes have passed since the lease began."""
     cap_ms, lease_ms = int(RENEW_CAP.total_seconds() * 1000), int(LEASE.total_seconds() * 1000)
     return db.tasks.update_one(
         {"_id": task["_id"], "lease_token": task["lease_token"], "status": "running",
@@ -178,7 +178,7 @@ def _finish(db, task, session, outcome=None):
 
 
 def complete(db, task, write):
-    """Run `write(session)` and finish the task in one transaction (design rule 6).
+    """Run `write(session)` and finish the task in one transaction (queue rule 6).
 
     `write` raises Superseded to end the task `done` with outcome `superseded`, and may return an outcome string.
     Returns "done", "superseded", "cancelled" or "stale". A deletion committed while this transaction is open
@@ -214,12 +214,12 @@ def complete(db, task, write):
             return "superseded"
 
 
-# kind -> fn(db, task): re-enqueue at the active version when the result is still missing there (rule 6)
+# kind -> fn(db, task): re-enqueue at the active version when the result is still missing there (queue rule 6)
 ON_VERSION_SUPERSEDED = {}
 
 
 def step(db, task, write):
-    """One batch of a batched task (rule 11): `write(session)` and the progress it returns are written in one
+    """One batch of a batched task (queue rule 11): `write(session)` and the progress it returns are written in one
     transaction conditional on the lease token, and the renewal cap restarts. Returns the new progress, or None
     when the lease was lost or the task was superseded (it has then ended)."""
     def txn(session):
@@ -250,7 +250,7 @@ def _end(db, task, status, outcome=None):
 
 
 def cancel_if_owner_gone(db, task):
-    """Design rule 5: right after leasing, a task whose user or resume is gone ends `cancelled` before any work."""
+    """Queue rule 5: right after leasing, a task whose user or resume is gone ends `cancelled` before any work."""
     if task["kind"] in PURGE_KINDS or owner_is_live(db, task):
         return False
     _end(db, task, "cancelled")
@@ -272,7 +272,7 @@ def _mark_dead(db, task, session, error=None):
 
 
 def fail(db, task, error):
-    """Design rule 8: back to the queue with backoff, or `dead` on the fifth failure. Ignored for a stale lease."""
+    """Queue rule 8: back to the queue with backoff, or `dead` on the fifth failure. Ignored for a stale lease."""
     def txn(session):
         current = db.tasks.find_one({"_id": task["_id"], "lease_token": task["lease_token"], "status": "running"},
                                     session=session)
@@ -292,7 +292,7 @@ def fail(db, task, error):
 
 
 def outage(db, task, error):
-    """Design rule 9: a dependency outage returns the task in 5 minutes and takes back its attempt, until the
+    """Queue rule 9: a dependency outage returns the task in 5 minutes and takes back its attempt, until the
     outage has lasted 24 hours; after that each return counts, so the task eventually becomes `dead`."""
     def txn(session):
         current = db.tasks.find_one({"_id": task["_id"], "lease_token": task["lease_token"], "status": "running"},
@@ -325,7 +325,7 @@ def release(db, task):
 # Rule 3: scheduler sweep -----------------------------------------------------------------------------------------
 
 def sweep(db):
-    """One pass of the scheduler (design rule 3). Returns counts of what it changed."""
+    """One pass of the scheduler (queue rule 3). Returns counts of what it changed."""
     t, counts = now(), {"returned": 0, "dead": 0, "restamped": 0, "superseded": 0}
     expired = {"status": "running", "$expr": {"$lt": ["$lease_until", "$$NOW"]}}
     for task in db.tasks.find(expired):
@@ -360,7 +360,7 @@ def sweep(db):
 
 
 def transaction(db, fn):
-    """Run fn(session) in a transaction with the driver's retries for transient errors (design rule 7)."""
+    """Run fn(session) in a transaction with the driver's retries for transient errors (queue rule 7)."""
     with db.client.start_session() as s:
         return s.with_transaction(fn)
 

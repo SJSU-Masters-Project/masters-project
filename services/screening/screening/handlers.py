@@ -1,4 +1,4 @@
-"""What the worker does for each task kind (design section 5). Each handler computes outside any transaction, then
+"""What the worker does for each task kind. Each handler computes outside any transaction, then
 writes every derived document inside the task's fenced completion (screening.queue.complete), or, for the batched
 kinds, inside one fenced transaction per batch (screening.queue.step).
 
@@ -190,7 +190,7 @@ def _flat(s):
 
 
 def checked_suggestion(reply, text):
-    """The suggestion with every value that does not appear in the resume text dropped (design section 5), and
+    """The suggestion with every value that does not appear in the resume text dropped, and
     the counts of values kept and dropped."""
     hay, kept, dropped = _flat(text), 0, 0
 

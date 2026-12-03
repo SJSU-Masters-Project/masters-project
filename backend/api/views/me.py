@@ -24,6 +24,10 @@ class MeView(APIView):
         user = users_repo.get_by_id(parse_object_id(request.user.user_id))
         return Response(_me_out(user))
 
+    @extend_schema(request=None, responses={202: None}, operation_id="me_delete")
+    def delete(self, request):
+        return MeDeleteView().delete(request)
+
 
 class MeRoleView(APIView):
     """POST /api/v1/me/role — a signed-in user with no role picks one, once.
@@ -42,6 +46,23 @@ class MeRoleView(APIView):
         if user is None:
             raise ApiError(409, "role_already_set", "Your role is already set.")
         return Response(_me_out(user))
+
+
+class MeDeleteView(APIView):
+    """DELETE /api/v1/me: delete the account (screening on; 404 otherwise). The account stops
+    working at once; the purge removes its data, keeping decision records pseudonymised."""
+
+    @extend_schema(request=None, responses={202: None}, operation_id="me_delete")
+    def delete(self, request):
+        from api.deletion import tombstone
+        from api.mongo import get_database
+        from api.screening import require_screening, transaction
+
+        require_screening()
+        db = get_database()
+        user = users_repo.get_by_id(parse_object_id(request.user.user_id))
+        transaction(lambda session: tombstone(db, user, session))
+        return Response(status=202)
 
 
 me = MeView.as_view()

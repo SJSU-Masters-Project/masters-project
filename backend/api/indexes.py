@@ -69,4 +69,44 @@ INDEXES = {
         ),
     ],
     "pipeline_versions": [IndexModel([("version", 1)], unique=True, name="version_1")],
+    # Screening collections written by the API (the worker creates its own).
+    "applications": [
+        IndexModel([("job_id", 1), ("candidate_user_id", 1)], unique=True, name="job_candidate"),
+        IndexModel([("candidate_user_id", 1), ("created_at", -1)], name="candidate_recent"),
+        IndexModel([("resume_id", 1)], name="resume"),
+    ],
+    "job_requirements": [
+        IndexModel([("job_id", 1), ("version", 1)], unique=True, name="job_version")
+    ],
+    "requirement_proposals": [
+        IndexModel(
+            [("job_id", 1), ("revision", 1), ("pipeline_version", 1)],
+            unique=True,
+            name="job_revision",
+        )
+    ],
+    "extracted_skills": [
+        IndexModel(
+            [("entity_id", 1), ("backend", 1), ("pipeline_version", 1)], unique=True, name="entity"
+        )
+    ],
+    "match_evaluations": [
+        IndexModel(
+            [("application_id", 1), ("screen_revision", 1), ("pipeline_version", 1)],
+            unique=True,
+            name="application_revision",
+        )
+    ],
+    "skill_corrections": [
+        IndexModel([("user_id", 1), ("esco_uri", 1)], unique=True, name="user_skill")
+    ],
+    "profile_suggestions": [
+        IndexModel([("resume_id", 1), ("pipeline_version", 1)], unique=True, name="resume_version")
+    ],
+    "review_requests": [IndexModel([("application_id", 1), ("created_at", 1)], name="application")],
+    "legal_holds": [IndexModel([("user_id", 1), ("released_at", 1)], name="user_open")],
+    "deleted_subjects": [
+        IndexModel([("provider", 1), ("subject", 1)], unique=True, name="subject"),
+        IndexModel([("deleted_at", 1)], expireAfterSeconds=24 * 3600, name="ttl_1d"),
+    ],
 }

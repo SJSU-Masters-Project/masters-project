@@ -2,6 +2,7 @@ import hashlib
 import os
 import re
 
+from django.conf import settings
 from django.http import FileResponse
 from drf_spectacular.utils import extend_schema
 from rest_framework.parsers import MultiPartParser
@@ -99,8 +100,6 @@ class ResumesView(APIView):
         storage = get_storage()
         storage.save(key, data, content_type)
 
-        from django.conf import settings
-
         doc = {
             "_id": rid,
             "user_id": uid,
@@ -162,8 +161,16 @@ class ResumeDetailView(APIView):
         doc = resumes_repo.get_owned_active(request.user.user_id, resume_id)
         if doc is None:
             raise ApiError(404, "not_found", "Resource not found.")
-        get_storage().delete(doc["storage"]["key"])
-        resumes_repo.soft_delete(resume_id)
+        if settings.SCREENING_ENABLED:
+            # the purge removes the file and everything derived from it, after its legal-hold check
+            from api.deletion import delete_resume
+            from api.mongo import get_database
+            from api.screening import transaction
+
+            transaction(lambda session: delete_resume(get_database(), doc, session))
+        else:
+            get_storage().delete(doc["storage"]["key"])
+            resumes_repo.soft_delete(resume_id)
         profiles_repo.unset_resume_id_if(request.user.user_id, str(doc["_id"]))
         emit_event("resume.deleted", "resume", doc["_id"], {"user_id": str(doc["user_id"])})
         return Response(status=204)

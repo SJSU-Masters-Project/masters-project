@@ -104,6 +104,8 @@ class ClerkAuthentication(BaseAuthentication):
             )
 
         user = users_repo.get_or_create_external("clerk", claims["sub"], email, role=None)
+        if user is None or user.get("status", "active") != "active":
+            raise AuthenticationFailed("This account is being deleted.")
         return (Principal(str(user["_id"]), user["email"], user["role"]), None)
 
     def authenticate_header(self, request):

@@ -51,7 +51,7 @@ def get(job_id) -> dict | None:
     return _col().find_one({"_id": parse_object_id(job_id)})
 
 
-def create(company: dict, owner_id, data: dict) -> dict:
+def create(company: dict, owner_id, data: dict, session=None, extra: dict | None = None) -> dict:
     now = utcnow()
     doc = {
         "_id": ObjectId(),
@@ -70,13 +70,16 @@ def create(company: dict, owner_id, data: dict) -> dict:
         "created_by": parse_object_id(owner_id),
         "created_at": now,
         "updated_at": now,
+        **(extra or {}),
     }
-    _col().insert_one(doc)
+    _col().insert_one(doc, session=session)
     return doc
 
 
-def update(job_id, data: dict) -> dict | None:
-    """Apply fields to a draft or open job. Returns ``None`` if the job is closed."""
+def update(job_id, data: dict, session=None, new_revision: bool = False) -> dict | None:
+    """Apply fields to a draft or open job. Returns ``None`` if the job is closed. With
+    ``new_revision`` the job's revision is raised by one (a description or skills change, with
+    screening on)."""
     oid = parse_object_id(job_id)
     updates = dict(data)
     if "skills" in updates:
@@ -84,10 +87,14 @@ def update(job_id, data: dict) -> dict | None:
     if "location" in updates:
         updates["location"] = updates["location"] or None
     updates["updated_at"] = utcnow()
+    change = {"$set": updates}
+    if new_revision:
+        change["$inc"] = {"revision": 1}
     return _col().find_one_and_update(
         {"_id": oid, "status": {"$in": ["draft", "open"]}},
-        {"$set": updates},
+        change,
         return_document=ReturnDocument.AFTER,
+        session=session,
     )
 
 

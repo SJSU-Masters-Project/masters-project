@@ -1,4 +1,4 @@
-"""Metrics as JSON log lines, published to CloudWatch when CLOUDWATCH_NAMESPACE is set (design section 11).
+"""Metrics as JSON log lines, published to CloudWatch when CLOUDWATCH_NAMESPACE is set.
 
 Each value is logged at once and, with a namespace set, buffered and sent once a minute. Dimensions are ids,
 kinds and reasons only; nothing from a resume or a prompt is ever passed here.

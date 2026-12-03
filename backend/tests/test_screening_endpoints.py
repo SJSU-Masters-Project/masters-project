@@ -49,7 +49,12 @@ def test_status_answers_every_signed_in_role(api, db, screening_on):
         as_user(api, f"u{i}@example.com", role)
         res = api.get("/api/v1/screening/status")
         assert res.status_code == 200
-        assert res.json() == {"enabled": True, "version": "v1-off", "agents": False}
+        assert res.json() == {
+            "enabled": True,
+            "version": "v1-off",
+            "agents": False,
+            "qualified": False,
+        }
 
 
 def test_skills_need_a_signed_in_candidate(api, db, screening_on):

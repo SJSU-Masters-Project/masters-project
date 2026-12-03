@@ -5,6 +5,7 @@ class ScreeningStatusOut(serializers.Serializer):
     enabled = serializers.BooleanField()
     version = serializers.CharField(allow_null=True)
     agents = serializers.BooleanField()
+    qualified = serializers.BooleanField()
 
 
 class ResumeSkillOut(serializers.Serializer):
@@ -16,6 +17,8 @@ class ResumeSkillOut(serializers.Serializer):
     score = serializers.FloatField(allow_null=True)
     passage_title = serializers.CharField(allow_null=True, required=False)
     passage_url = serializers.CharField(allow_null=True, required=False)
+    passage_licence = serializers.CharField(allow_null=True, required=False)
+    hidden = serializers.BooleanField(required=False)
 
 
 class UnlinkedOut(serializers.Serializer):

@@ -1,21 +1,23 @@
-"""Screening endpoints. Every one returns 404 while SCREENING_ENABLED is off."""
+"""Screening endpoints for candidates and employers: status, skills with evidence, skill
+corrections, the profile suggestion, and a job's requirements. Every one returns 404 while
+SCREENING_ENABLED is off."""
 
-from django.conf import settings
+from bson import ObjectId
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from api import task_queue
+from api.errors import ApiError
 from api.ids import parse_object_id
 from api.mongo import get_database
-from api.permissions import IsCandidate
+from api.permissions import IsCandidate, IsEmployerOrAdmin
+from api.screening import ScreeningEnabled, require_screening, transaction
 from api.serializers.screening import MeSkillsOut, ScreeningStatusOut
-
-
-def require_screening():
-    if not settings.SCREENING_ENABLED:
-        raise NotFound("Resource not found.")
+from api.timeutils import to_iso, utcnow
 
 
 class ScreeningStatusView(APIView):
@@ -24,17 +26,25 @@ class ScreeningStatusView(APIView):
     @extend_schema(responses=ScreeningStatusOut, operation_id="screening_status")
     def get(self, request):
         require_screening()
-        v = get_database().pipeline_versions.find_one({"active": True}, {"version": 1, "agents": 1})
+        v = get_database().pipeline_versions.find_one(
+            {"active": True}, {"version": 1, "agents": 1, "reports": 1}
+        )
+        gate = ((v or {}).get("reports") or {}).get("gate") or {}
         return Response(
-            {"enabled": True, "version": v and v["version"], "agents": bool(v and v["agents"])}
+            {
+                "enabled": True,
+                "version": v and v["version"],
+                "agents": bool(v and v["agents"]),
+                "qualified": bool(gate.get("passed")),
+            }
         )
 
 
-def _primary_resume(db, uid):
+def primary_resume(db, uid):
     profile = db.profiles.find_one({"user_id": uid}, {"career": 1}) or {}
     rid = (profile.get("career") or {}).get("resumeId")
-    if rid:
-        doc = db.resumes.find_one({"_id": parse_object_id(rid), "user_id": uid, "deleted_at": None})
+    if rid and ObjectId.is_valid(str(rid)):
+        doc = db.resumes.find_one({"_id": ObjectId(str(rid)), "user_id": uid, "deleted_at": None})
         if doc:
             return doc, profile
     doc = db.resumes.find_one({"user_id": uid, "deleted_at": None}, sort=[("created_at", -1)])
@@ -52,21 +62,29 @@ def _state(resume, extraction):
     return "ready"
 
 
+def _hidden(db, uid):
+    return {
+        c["esco_uri"]
+        for c in db.skill_corrections.find({"user_id": uid, "action": "hide"}, {"esco_uri": 1})
+    }
+
+
 class MeSkillsView(APIView):
     """GET /api/v1/me/skills: the skills the candidate's primary resume shows, each with the
     sentence it was found in, the terms that matched no ESCO skill, and the declared skills."""
 
-    permission_classes = [IsAuthenticated, IsCandidate]
+    permission_classes = [ScreeningEnabled, IsAuthenticated, IsCandidate]
 
     @extend_schema(responses=MeSkillsOut, operation_id="me_skills")
     def get(self, request):
         require_screening()
         db = get_database()
         uid = parse_object_id(request.user.user_id)
-        resume, profile = _primary_resume(db, uid)
+        resume, profile = primary_resume(db, uid)
         extraction = None
         if resume is not None and resume.get("current_extraction_id"):
             extraction = db.extracted_skills.find_one({"_id": resume["current_extraction_id"]})
+        hidden = _hidden(db, uid)
         skills = [
             {
                 "label": s["label"],
@@ -77,6 +95,8 @@ class MeSkillsView(APIView):
                 "score": s.get("score"),
                 "passage_title": (s.get("citation") or {}).get("title"),
                 "passage_url": (s.get("citation") or {}).get("url"),
+                "passage_licence": (s.get("citation") or {}).get("licence"),
+                "hidden": s["esco_uri"] in hidden,
             }
             for s in (extraction or {}).get("skills", [])
         ]
@@ -90,7 +110,7 @@ class MeSkillsView(APIView):
                 "resume": resume
                 and {
                     "id": str(resume["_id"]),
-                    "filename": resume["filename"],
+                    "filename": resume.get("filename"),
                     "text_status": resume["text_status"],
                     "text_failure": resume.get("text_failure"),
                     "language_flag": resume.get("language_flag"),
@@ -103,27 +123,125 @@ class MeSkillsView(APIView):
         )
 
 
-screening_status = ScreeningStatusView.as_view()
-me_skills = MeSkillsView.as_view()
-
-
-# Jobs, applications and explanations
-
-from bson import ObjectId  # noqa: E402
-from drf_spectacular.types import OpenApiTypes  # noqa: E402
-
-from api import task_queue  # noqa: E402
-from api.errors import ApiError  # noqa: E402
-from api.permissions import IsEmployerOrAdmin  # noqa: E402
-from api.timeutils import to_iso, utcnow  # noqa: E402
-
-
-def queue_job_requirements(job):
-    """Ask the screening worker for the job's requirements (no-op while screening is off)."""
-    if settings.SCREENING_ENABLED:
-        task_queue.enqueue(
-            get_database(), "job.process", str(job["_id"]), company_id=job["company_id"]
+def rescreen_candidate(db, uid, session):
+    """Re-screen the candidate's open applications (not withdrawn or resume_removed) after a
+    correction."""
+    apps = db.applications.find(
+        {
+            "candidate_user_id": uid,
+            "status": {"$ne": "withdrawn"},
+            "screening_status": {"$ne": "resume_removed"},
+        },
+        session=session,
+    )
+    for app in apps:
+        job = db.jobs.find_one({"_id": app["job_id"]}, {"status": 1}, session=session)
+        if not job or job["status"] != "open":
+            continue
+        rev = app["screen_revision"] + 1
+        db.applications.update_one(
+            {"_id": app["_id"]}, {"$set": {"screen_revision": rev}}, session=session
         )
+        task_queue.enqueue(
+            db,
+            "application.screen",
+            f"{app['_id']}:{rev}",
+            session=session,
+            user_id=uid,
+            resume_id=app["resume_id"],
+        )
+
+
+class SkillCorrectionsView(APIView):
+    """POST /api/v1/me/skills/corrections hides a skill; DELETE restores it (body {"esco_uri":
+    ...}). A hidden skill is neither evidence nor a held skill for inferences; open applications are
+    re-screened."""
+
+    permission_classes = [ScreeningEnabled, IsAuthenticated, IsCandidate]
+
+    def _uri(self, request):
+        uri = request.data.get("esco_uri")
+        if not isinstance(uri, str) or not uri.startswith("http://data.europa.eu/esco/skill/"):
+            raise ApiError(400, "validation_error", "esco_uri must be an ESCO skill URI.")
+        return uri
+
+    def _apply(self, request, hide):
+        require_screening()
+        db = get_database()
+        uid = parse_object_id(request.user.user_id)
+        uri = self._uri(request)
+
+        def txn(session):
+            if hide:
+                db.skill_corrections.update_one(
+                    {"user_id": uid, "esco_uri": uri},
+                    {"$set": {"action": "hide", "at": utcnow()}},
+                    upsert=True,
+                    session=session,
+                )
+            else:
+                db.skill_corrections.delete_one({"user_id": uid, "esco_uri": uri}, session=session)
+            db.users.update_one({"_id": uid}, {"$inc": {"screening_writes": 1}}, session=session)
+            rescreen_candidate(db, uid, session)
+
+        transaction(txn)
+        return Response({"esco_uri": uri, "hidden": hide})
+
+    @extend_schema(
+        request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT, operation_id="skills_hide"
+    )
+    def post(self, request):
+        return self._apply(request, True)
+
+    @extend_schema(
+        request=OpenApiTypes.OBJECT, responses=OpenApiTypes.OBJECT, operation_id="skills_restore"
+    )
+    def delete(self, request):
+        return self._apply(request, False)
+
+
+class ProfileSuggestionView(APIView):
+    """GET /api/v1/me/profile-suggestion: profile fields read from the primary resume, completed for
+    the profile contract (record ids, `verified: false`, the account's email). The candidate
+    confirms before saving."""
+
+    permission_classes = [ScreeningEnabled, IsAuthenticated, IsCandidate]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT, operation_id="me_profile_suggestion")
+    def get(self, request):
+        require_screening()
+        db = get_database()
+        uid = parse_object_id(request.user.user_id)
+        resume, _ = primary_resume(db, uid)
+        version = db.pipeline_versions.find_one({"active": True}, {"version": 1})
+        doc = (
+            resume
+            and version
+            and db.profile_suggestions.find_one(
+                {"resume_id": resume["_id"], "pipeline_version": version["version"]}
+            )
+        )
+        if not doc:
+            return Response({"state": "none", "suggestion": None})
+        s = doc["suggestion"]
+        user = db.users.find_one({"_id": uid}, {"email": 1})
+        personal = {k: v for k, v in s["personal"].items() if v}
+        personal["email"] = user["email"]
+        academic = [
+            {**{k: v for k, v in a.items() if v}, "recordId": str(ObjectId()), "verified": False}
+            for a in s["academic"]
+        ]
+        career = {k: v for k, v in s["career"].items() if v}
+        return Response(
+            {
+                "state": "ready",
+                "resume_id": str(resume["_id"]),
+                "suggestion": {"personal": personal, "academic": academic, "career": career},
+            }
+        )
+
+
+# Job requirements
 
 
 def _job_for_member(request, job_id):
@@ -136,27 +254,84 @@ def _job_for_member(request, job_id):
     return job
 
 
+def queue_job_process(db, job, session=None):
+    """Ask the screening worker for the requirement proposal of the job's current revision."""
+    task_queue.enqueue(
+        db,
+        "job.process",
+        f"{job['_id']}:{int(job.get('revision') or 0)}",
+        session=session,
+        company_id=job.get("company_id"),
+    )
+
+
 def _requirements_out(db, job):
-    proposal = db.requirement_proposals.find_one({"job_id": job["_id"]}, sort=[("updated_at", -1)])
+    version = db.pipeline_versions.find_one({"active": True}, {"version": 1})
+    revision = int(job.get("revision") or 0)
+    proposal = version and db.requirement_proposals.find_one(
+        {"job_id": job["_id"], "revision": revision, "pipeline_version": version["version"]}
+    )
     frozen = db.job_requirements.find_one({"job_id": job["_id"]}, sort=[("version", -1)])
-    status = "frozen" if frozen else "proposed" if proposal else "pending"
+    current = frozen is not None and frozen.get("from_revision") == revision
+    if current:
+        status = "frozen"
+    elif proposal is None:
+        status = "pending"
+    else:
+        status = proposal["status"]  # proposed or failed
     return {
         "status": status,
+        "revision": revision,
         "proposed": (proposal or {}).get("requirements", []),
+        "needs_match": (proposal or {}).get("needs_match", []),
         "frozen": frozen
         and {
             "version": frozen["version"],
+            "from_revision": frozen.get("from_revision"),
             "requirements": frozen["requirements"],
             "frozen_at": to_iso(frozen["frozen_at"]),
         },
     }
 
 
-class JobRequirementsView(APIView):
-    """GET /api/v1/jobs/{id}/requirements: the requirements read from the posting, proposed and
-    frozen."""
+def _freeze_body(request, proposal, labels):
+    """The employer's reviewed list: kept proposal rows with their weight, plus chosen matches."""
+    rows = request.data.get("requirements")
+    if not isinstance(rows, list):
+        raise ApiError(400, "validation_error", "requirements must be a list.")
+    proposed = {r["esco_uri"]: r for r in proposal["requirements"]}
+    offered = {c["esco_uri"]: c for m in proposal.get("needs_match", []) for c in m["candidates"]}
+    out, seen = [], set()
+    for row in rows:
+        uri, weight = (row or {}).get("esco_uri"), (row or {}).get("weight")
+        if (
+            uri in seen
+            or weight not in (1, 1.0, 0.5)
+            or (uri not in proposed and uri not in offered)
+        ):
+            raise ApiError(
+                400,
+                "validation_error",
+                "Each requirement must be a proposed or offered skill, once, weight 1 or 0.5.",
+            )
+        seen.add(uri)
+        base = proposed.get(uri) or {
+            "esco_uri": uri,
+            "label": offered[uri]["label"],
+            "source": "employer",
+        }
+        out.append({**base, "weight": float(weight)})
+    if not out:
+        raise ApiError(400, "validation_error", "Keep at least one requirement.")
+    return out
 
-    permission_classes = [IsAuthenticated, IsEmployerOrAdmin]
+
+class JobRequirementsView(APIView):
+    """GET /api/v1/jobs/{id}/requirements: the proposal for the job's current revision and the
+    frozen version. PUT freezes the employer's reviewed list as a new version and re-screens the
+    job's open applications."""
+
+    permission_classes = [ScreeningEnabled, IsAuthenticated, IsEmployerOrAdmin]
 
     @extend_schema(responses=OpenApiTypes.OBJECT, operation_id="job_requirements")
     def get(self, request, job_id):
@@ -164,230 +339,100 @@ class JobRequirementsView(APIView):
         job = _job_for_member(request, job_id)
         return Response(_requirements_out(get_database(), job))
 
-
-class JobRequirementsFreezeView(APIView):
-    """POST /api/v1/jobs/{id}/requirements/freeze: freeze the proposal, without any requirement
-    the employer removed (body: {"exclude": [esco_uri, ...]}), and re-screen every application to
-    the job."""
-
-    permission_classes = [IsAuthenticated, IsEmployerOrAdmin]
-
     @extend_schema(
         request=OpenApiTypes.OBJECT,
         responses=OpenApiTypes.OBJECT,
         operation_id="job_requirements_freeze",
     )
-    def post(self, request, job_id):
+    def put(self, request, job_id):
         require_screening()
         db = get_database()
         job = _job_for_member(request, job_id)
-        proposal = db.requirement_proposals.find_one(
-            {"job_id": job["_id"]}, sort=[("updated_at", -1)]
+        if job["status"] == "closed":
+            raise ApiError(409, "invalid_state", "Job is closed.", {"status": "closed"})
+        revision = int(job.get("revision") or 0)
+        version = db.pipeline_versions.find_one({"active": True}, {"version": 1})
+        proposal = version and db.requirement_proposals.find_one(
+            {"job_id": job["_id"], "revision": revision, "pipeline_version": version["version"]}
         )
-        if proposal is None:
+        if proposal is None or proposal["status"] != "proposed":
             raise ApiError(409, "requirements_not_ready", "The requirements are still being read.")
-        exclude = set(request.data.get("exclude") or [])
-        last = db.job_requirements.find_one({"job_id": job["_id"]}, sort=[("version", -1)])
-        version = (last["version"] if last else 0) + 1
+        requirements = _freeze_body(request, proposal, None)
+        uid = ObjectId(request.user.user_id)
 
         def txn(session):
+            cur = db.jobs.find_one({"_id": job["_id"]}, {"revision": 1}, session=session)
+            if int(cur.get("revision") or 0) != revision:
+                raise ApiError(409, "job_changed", "The job changed; review the new proposal.")
+            last = db.job_requirements.find_one(
+                {"job_id": job["_id"]}, sort=[("version", -1)], session=session
+            )
+            number = (last["version"] if last else 0) + 1
             db.job_requirements.insert_one(
                 {
                     "job_id": job["_id"],
-                    "version": version,
-                    "requirements": [
-                        r for r in proposal["requirements"] if r["esco_uri"] not in exclude
-                    ],
-                    "recorded_job": proposal.get("recorded_job"),
-                    "frozen_by": ObjectId(request.user.user_id),
+                    "version": number,
+                    "from_revision": revision,
+                    "requirements": requirements,
+                    "occupation_uri": proposal.get("occupation_uri"),
+                    "frozen_by": uid,
                     "frozen_at": utcnow(),
                 },
                 session=session,
             )
             db.jobs.update_one(
-                {"_id": job["_id"]}, {"$set": {"requirements_version": version}}, session=session
+                {"_id": job["_id"]}, {"$set": {"requirements_version": number}}, session=session
             )
-            for app in db.applications.find(
-                {"job_id": job["_id"], "status": {"$ne": "withdrawn"}}, session=session
-            ):
-                rev = app["screen_revision"] + 1
-                db.applications.update_one(
-                    {"_id": app["_id"]},
-                    {"$set": {"screen_revision": rev, "requirements_version": version}},
-                    session=session,
-                )
-                task_queue.enqueue(
-                    db,
-                    "application.screen",
-                    f"{app['_id']}:{rev}",
-                    session=session,
-                    user_id=app["candidate_user_id"],
-                    resume_id=app["resume_id"],
-                )
+            task_queue.enqueue(
+                db,
+                "job.requirements_apply",
+                f"{job['_id']}:{number}",
+                session=session,
+                company_id=job["company_id"],
+            )
 
-        with db.client.start_session() as s:
-            s.with_transaction(txn)
-        return Response(_requirements_out(db, job))
+        transaction(txn)
+        return Response(_requirements_out(db, db.jobs.find_one({"_id": job["_id"]})))
 
 
-def _display_name(db, uid, fallback):
-    profile = db.profiles.find_one({"user_id": uid}, {"personal": 1}) or {}
-    return (profile.get("personal") or {}).get("fullName") or fallback
+class JobRequirementsRetryView(APIView):
+    """POST /api/v1/jobs/{id}/requirements/retry: ask again after reading them failed."""
 
+    permission_classes = [ScreeningEnabled, IsAuthenticated, IsEmployerOrAdmin]
 
-class JobApplicationsView(APIView):
-    """POST: a candidate applies with their primary resume. GET: the employer's applicants,
-    ordered by requirement coverage, then application time."""
-
-    def get_permissions(self):
-        if self.request.method == "POST":
-            return [IsAuthenticated(), IsCandidate()]
-        return [IsAuthenticated(), IsEmployerOrAdmin()]
-
-    @extend_schema(request=None, responses=OpenApiTypes.OBJECT, operation_id="job_apply")
+    @extend_schema(
+        request=None, responses=OpenApiTypes.OBJECT, operation_id="job_requirements_retry"
+    )
     def post(self, request, job_id):
         require_screening()
         db = get_database()
-        uid = ObjectId(request.user.user_id)
-        job = db.jobs.find_one({"_id": ObjectId(job_id), "status": "open"})
-        if job is None:
-            raise NotFound("Resource not found.")
-        resume, _ = _primary_resume(db, uid)
-        if resume is None:
-            raise ApiError(409, "resume_required", "Upload a resume before applying.")
-        if db.applications.find_one({"job_id": job["_id"], "candidate_user_id": uid}):
-            raise ApiError(409, "already_applied", "You already applied to this job.")
-        app = {
-            "_id": ObjectId(),
-            "job_id": job["_id"],
-            "candidate_user_id": uid,
-            "resume_id": resume["_id"],
-            "screen_revision": 1,
-            "requirements_version": job.get("requirements_version", 0),
-            "status": "new",
-            "screening_status": "pending",
-            "created_at": utcnow(),
-        }
-
-        def txn(session):
-            db.applications.insert_one(app, session=session)
-            task_queue.enqueue(
-                db,
-                "application.screen",
-                f"{app['_id']}:1",
-                session=session,
-                user_id=uid,
-                resume_id=resume["_id"],
-            )
-
-        with db.client.start_session() as s:
-            s.with_transaction(txn)
-        return Response({"id": str(app["_id"]), "screening_status": "pending"}, status=201)
-
-    @extend_schema(responses=OpenApiTypes.OBJECT, operation_id="job_applicants")
-    def get(self, request, job_id):
-        require_screening()
-        db = get_database()
         job = _job_for_member(request, job_id)
-        apps = list(db.applications.find({"job_id": job["_id"]}))
-        evals = {
-            e["_id"]: e
-            for e in db.match_evaluations.find(
-                {"_id": {"$in": [a.get("current_evaluation_id") for a in apps]}}
-            )
-        }
-        users = {
-            u["_id"]: u
-            for u in db.users.find({"_id": {"$in": [a["candidate_user_id"] for a in apps]}})
-        }
-        items = []
-        for a in apps:
-            ev = evals.get(a.get("current_evaluation_id"))
-            routes = {}
-            for r in (ev or {}).get("requirements", []):
-                routes[r["route"]] = routes.get(r["route"], 0) + 1
-            email = users.get(a["candidate_user_id"], {}).get("email", "")
-            items.append(
-                {
-                    "id": str(a["_id"]),
-                    "name": _display_name(db, a["candidate_user_id"], email),
-                    "email": email,
-                    "applied_at": to_iso(a["created_at"]),
-                    "status": a["status"],
-                    "screening_status": a.get("screening_status"),
-                    "scores": ev and ev["scores"],
-                    "routes": routes,
-                    "requirements": len((ev or {}).get("requirements", [])),
+        key = f"{job['_id']}:{int(job.get('revision') or 0)}"
+        task = db.tasks.find_one({"kind": "job.process", "key": key})
+        if task is None or task["status"] != "dead":
+            raise ApiError(409, "invalid_state", "Reading the requirements has not failed.")
+        db.tasks.update_one(
+            {"_id": task["_id"], "status": "dead"},
+            {
+                "$set": {
+                    "status": "queued",
+                    "attempts": 0,
+                    "run_after": utcnow(),
+                    "outcome": None,
+                    "last_error": None,
+                    "outage_since": None,
+                    "progress": None,
+                    "rerun": False,
+                    "updated_at": utcnow(),
                 }
-            )
-        items.sort(key=lambda i: (-(i["scores"] or {}).get("final", -1), i["applied_at"]))
-        return Response({"items": items, "total": len(items)})
-
-
-class ApplicationExplanationView(APIView):
-    """GET /api/v1/applications/{id}/explanation: every requirement, met or not, and how it was
-    met."""
-
-    permission_classes = [IsAuthenticated]
-
-    @extend_schema(responses=OpenApiTypes.OBJECT, operation_id="application_explanation")
-    def get(self, request, application_id):
-        require_screening()
-        db = get_database()
-        app = db.applications.find_one({"_id": ObjectId(application_id)})
-        if app is None:
-            raise NotFound("Resource not found.")
-        if str(app["candidate_user_id"]) != request.user.user_id:
-            _job_for_member(request, str(app["job_id"]))
-        ev = db.match_evaluations.find_one({"_id": app.get("current_evaluation_id")})
-        job = db.jobs.find_one({"_id": app["job_id"]}, {"title": 1})
-        return Response(
-            {
-                "application_id": application_id,
-                "job_title": job and job.get("title"),
-                "screening_status": app.get("screening_status"),
-                "scores": ev and ev["scores"],
-                "agents_ran": ev and ev.get("agents_ran"),
-                "requirements": (ev or {}).get("requirements", []),
-            }
+            },
         )
+        return Response(_requirements_out(db, job))
 
 
-class MyApplicationsView(APIView):
-    """GET /api/v1/me/applications: the candidate's applications with their coverage."""
-
-    permission_classes = [IsAuthenticated, IsCandidate]
-
-    @extend_schema(responses=OpenApiTypes.OBJECT, operation_id="me_applications")
-    def get(self, request):
-        require_screening()
-        db = get_database()
-        uid = ObjectId(request.user.user_id)
-        apps = list(db.applications.find({"candidate_user_id": uid}).sort("created_at", -1))
-        jobs = {j["_id"]: j for j in db.jobs.find({"_id": {"$in": [a["job_id"] for a in apps]}})}
-        evals = {
-            e["_id"]: e
-            for e in db.match_evaluations.find(
-                {"_id": {"$in": [a.get("current_evaluation_id") for a in apps]}}
-            )
-        }
-        items = [
-            {
-                "id": str(a["_id"]),
-                "job_id": str(a["job_id"]),
-                "job_title": jobs.get(a["job_id"], {}).get("title"),
-                "applied_at": to_iso(a["created_at"]),
-                "status": a["status"],
-                "screening_status": a.get("screening_status"),
-                "scores": (evals.get(a.get("current_evaluation_id")) or {}).get("scores"),
-            }
-            for a in apps
-        ]
-        return Response({"items": items, "total": len(items)})
-
-
+screening_status = ScreeningStatusView.as_view()
+me_skills = MeSkillsView.as_view()
+skill_corrections = SkillCorrectionsView.as_view()
+profile_suggestion = ProfileSuggestionView.as_view()
 job_requirements = JobRequirementsView.as_view()
-job_requirements_freeze = JobRequirementsFreezeView.as_view()
-job_applications = JobApplicationsView.as_view()
-application_explanation = ApplicationExplanationView.as_view()
-my_applications = MyApplicationsView.as_view()
+job_requirements_retry = JobRequirementsRetryView.as_view()
