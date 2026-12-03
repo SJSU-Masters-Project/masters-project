@@ -158,12 +158,10 @@ def employer_answer(browser):
     p.locator("li", has_text="Senior Mechanical/HVAC Engineer").get_by_role("link", name="Applicants").click()
     expect(p.get_by_role("button", name="Explain").first).to_be_visible(timeout=LONG)
     r.shot("hvac-applicants")
-    rows = p.get_by_role("button", name="Explain")
-    for i in range(rows.count()):
-        rows.nth(i).click()
-        if p.get_by_role("dialog").get_by_text("Please look at my HVAC").count():
-            break
-        p.get_by_role("dialog").get_by_role("button", name="Close").last.click()
+    row = p.locator("li, article, div", has_text="demo.candidate@example.com").filter(
+        has=p.get_by_role("button", name="Explain")).last
+    row.get_by_role("button", name="Explain").click()
+    expect(p.get_by_role("dialog").get_by_text("Please look at my HVAC design experience again.")).to_be_visible()
     p.get_by_role("dialog").locator("textarea").fill("We reviewed it and moved you to reviewing.")
     p.get_by_role("dialog").get_by_role("button", name="Send answer").click()
     r.shot("review-answered")
