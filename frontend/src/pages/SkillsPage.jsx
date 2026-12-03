@@ -225,6 +225,7 @@ export default function SkillsPage({ notFound = null }) {
                         <span>Still checking {data.unlinked.length} more terms from your resume. This page updates by itself.</span>
                     </div>
                 )}
+                <ProfileSuggestion ready={Boolean(data.resolved)} onSaved={(message) => setToast({ severity: 'success', message })} />
                 {data.resolved && shown.length > 0 && (
                     <div style={{ marginBottom: '1rem' }}>
                         <button type="button" className="btn contained" disabled={saving} onClick={save}>
@@ -246,7 +247,6 @@ export default function SkillsPage({ notFound = null }) {
                         <ul className={styles.skills}>{hidden.map(card)}</ul>
                     </details>
                 )}
-                <ProfileSuggestion ready={Boolean(data.resolved)} onSaved={(message) => setToast({ severity: 'success', message })} />
                 {data.resolved &&
                     (() => {
                         const terms = [...new Set(data.unlinked.filter((u) => LEFT_OUT.includes(u.outcome)).map((u) => u.span))]
