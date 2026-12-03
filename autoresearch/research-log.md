@@ -1,0 +1,12 @@
+# Autoresearch Log — Neuro-Symbolic ATSW & Cold-Start Person-Job Matching
+
+## 2026-12-03 — Bootstrap & Prior Verified Baseline Import
+- Initialized `autoresearch/` workspace under `dpgnn/coordinator`.
+- Imported verified baseline trajectory (all strictly on Djinni dev split, 0 sealed test leakage):
+  - `run_001`: Exact JobBERT ESCO coverage (`sim60`, 162 jobs) -> `nDCG@10 = 0.7957`
+  - `run_002`: JobBERT + `Flat-0.5` transfer -> `nDCG@10 = 0.7881`, `PR-AUC = 0.4258`, `@0.25 FPR = 0.95`, `ECE = 0.2836`
+  - `run_003`: JobBERT + `ATSW-v1` (Hybrid IC + Alg 1 + Alg 3 + Alg 4, zero training) -> `nDCG@10 = 0.8084` (`p_rand = 0.0297` vs Flat-0.5), `PR-AUC = 0.4205`, `@0.25 FPR = 0.16`, `ECE = 0.0913`
+  - `run_004`: Frozen `all-MiniLM-L6-v2` (whole-document cosine) -> `nDCG@10 = 0.8387`, `PR-AUC = 0.5417`
+  - `run_005`: `MiniLM + ATSW-5D` (5-fold job-grouped CV logit) -> `nDCG@10 = 0.8515` (`+0.0129`, `p = 0.156`)
+- Synthesized the 2023–2026 peer-reviewed literature blueprint into `literature/survey.md` (strictly filtering out blog/unknown URLs; keeping verified ACL/EMNLP/WWW/SIGIR/CIKM/ECIR/RecSys/CLEF references).
+- Queued local Apple Silicon MPS inner loops (`H1a` TaxoBell Gaussian Box Embeddings, `H1b` 8-D Orthogonal ATSW + Eligibility Deltas, `H3-local` F1/F2/F3 Neuro-Symbolic Fusion) and prepared the single-GPU Colab Pro L4 3-experiment notebook (`H2-colab`).
