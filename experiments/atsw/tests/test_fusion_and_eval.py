@@ -628,7 +628,8 @@ def test_missing_or_non_string_uris_are_rejected(uri):
 
 
 def test_a_skill_unknown_to_the_substitutability_index_is_unavailable_not_a_crash():
-    """The corpus index raises KeyError for non-ESCO terms; the pair gets no credit, with a reason."""
+    assert p.w_atsw == 0.0 and p.s_sub is None
+    assert p.gated_out_reason == "substitutability_unavailable"
 
     class OnlyKnown(Sub):
         def score_pair(self, s_c, s_r, *, eta=0.7):
