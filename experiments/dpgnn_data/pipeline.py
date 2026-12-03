@@ -16,11 +16,13 @@ import random
 import re
 import shutil
 import sqlite3
+import sys
 import time
 import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 
 SEED = "dpgnn-split-20261202-v1"
@@ -414,6 +416,11 @@ def build(args):
     )
     metadata = {
         "schema_version": "dpgnn-retrieval.v1",
+        "runtime": {
+            "python": sys.version.split()[0],
+            "sqlite": sqlite3.sqlite_version,
+            "pyarrow": pa.__version__,
+        },
         "seed": SEED,
         "counts": counts,
         "partitions": splits,
@@ -785,6 +792,11 @@ def run_retrieval(args):
         json.dumps(
             {
                 "seed": SEED,
+                "runtime": {
+                    "python": sys.version.split()[0],
+                    "sqlite": sqlite3.sqlite_version,
+                    "pyarrow": pa.__version__,
+                },
                 "methods": ["bm25_fts5", "minilm_cosine_v1"]
                 if dense is not None
                 else ["bm25_fts5"],
