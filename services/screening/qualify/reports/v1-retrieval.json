@@ -1,0 +1,72 @@
+{
+  "snapshot": {
+    "collection": "wiki_417c267b_04d1e038",
+    "count": 7173676,
+    "content_sha256": "04d1e03836675de0df90f277c30b8d88b067b7ddbfd7bc96e5ce774fbfe58b8e",
+    "index_sha256": "04024b70b5f0aa5825c161b8efb07016e70d77183f31386554d5b6af5ceda84b",
+    "sizes": {
+      "data_bytes": 4755391036,
+      "storage_bytes": 3081842688
+    }
+  },
+  "runs": {
+    "atlas": {
+      "first": {
+        "prompts": 8534,
+        "identical": 7946,
+        "identical_share": 0.9310991328802437,
+        "no_passage_pairs": 58,
+        "no_passage_still_none": 58,
+        "latency_p50_s": 0.1473501580003358,
+        "latency_p95_s": 0.23494220075008343,
+        "digest": "a46ca896424d020c22695b6db1b8f28c8f6c68ad159b0094cb13704265cbb2f4"
+      },
+      "second": {
+        "prompts": 8534,
+        "identical": 7946,
+        "identical_share": 0.9310991328802437,
+        "no_passage_pairs": 58,
+        "no_passage_still_none": 58,
+        "latency_p50_s": 0.14657200800047576,
+        "latency_p95_s": 0.21847335699999348,
+        "digest": "a46ca896424d020c22695b6db1b8f28c8f6c68ad159b0094cb13704265cbb2f4"
+      },
+      "repeat_identical": true
+    },
+    "sqlite": {
+      "first": {
+        "prompts": 8534,
+        "identical": 8534,
+        "identical_share": 1.0,
+        "no_passage_pairs": 58,
+        "no_passage_still_none": 58,
+        "latency_p50_s": 0.3624302229991372,
+        "latency_p95_s": 1.7886905360001037,
+        "digest": "988b5d918635786860d5966d92051d7bb8e0745cc2e1479cbd22347615a8f021"
+      },
+      "second": {
+        "prompts": 8534,
+        "identical": 8534,
+        "identical_share": 1.0,
+        "no_passage_pairs": 58,
+        "no_passage_still_none": 58,
+        "latency_p50_s": 0.7159376694999082,
+        "latency_p95_s": 2.0321308212510303,
+        "digest": "988b5d918635786860d5966d92051d7bb8e0745cc2e1479cbd22347615a8f021"
+      },
+      "repeat_identical": true
+    }
+  },
+  "mark": "identical top 3 in at least 95% of prompts, nothing where the study found nothing",
+  "passed": false,
+  "control_note": "sqlite is the study's own SQLite FTS5 index rebuilt from the same shards with the study's code",
+  "adjustment_tried": {
+    "separate_fields": {
+      "identical": 3894,
+      "prompts": 8534,
+      "identical_share": 0.4563,
+      "kept": false
+    }
+  },
+  "date": "2026-12-03"
+}

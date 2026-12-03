@@ -13,3 +13,5 @@ setup script downloads are not; they keep their own licences:
 | `sentence-transformers/all-MiniLM-L6-v2` | ESCO linking | Apache 2.0 |
 
 `fixtures/parity/` is built by `tools/build_fixture.py` from the study's TalentCLEF calibration run. It holds TalentCLEF resumes and job postings (CC BY 4.0), ESCO skill identifiers (CC BY 4.0), and in `u_calls.jsonl` the Wikipedia article titles and lead sections shown to agent U in those runs (CC BY-SA 4.0; each article is attributed by its title on en.wikipedia.org).
+
+`fixtures/wikipedia/dev_snapshot.parquet` holds the 2,673 Wikipedia articles (title, short description, lead, link, revision) shown to agent U in the parity fixture's prompts, exported from the pinned Structured Wikipedia revision by `tools/export_wiki_fixtures.py` (CC BY-SA 4.0; each article is attributed by its link).

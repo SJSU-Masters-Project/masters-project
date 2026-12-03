@@ -1,31 +1,18 @@
-"""The development Wikipedia snapshot: every passage agent U was shown in the parity fixture's study calls (title
-and lead, CC BY-SA 4.0), loaded through the same loader and search index as the full snapshot. Its pins are in
-`versions/v1-dev.json`. Local and test stacks only."""
-import json
+"""The development Wikipedia snapshot: the 2,673 articles agent U was shown in the parity fixture's study calls,
+exported with their short descriptions from the full pinned snapshot (`tools/export_wiki_fixtures.py`, CC BY-SA
+4.0), loaded through the same loader and search index as the full snapshot. Its pins are in `versions/v1-dev.json`.
+Local and test stacks only."""
 import tempfile
 from pathlib import Path
-from urllib.parse import quote
 
-FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "parity"
+SNAPSHOT = Path(__file__).resolve().parents[2] / "fixtures" / "wikipedia" / "dev_snapshot.parquet"
 
 
 def passages():
-    import pandas as pd
     import pyarrow as pa
-    rows = {}
-    with open(FIXTURE / "u_calls.jsonl", encoding="utf-8") as f:
-        for line in f:
-            for p in json.loads(line)["passages"]:
-                rows.setdefault(p["title"], p["lead"])
-    revisions = pd.read_parquet(FIXTURE / "resolutions.parquet").dropna(subset=["passage"])
-    revision = dict(zip(revisions.passage, revisions.revision.astype("int64")))
-    titles = sorted(rows)
-    return pa.table({
-        "id": list(range(1, len(titles) + 1)), "title": titles, "description": [None] * len(titles),
-        "abstract": [rows[t] for t in titles],
-        "url": [f"https://en.wikipedia.org/wiki/{quote(t.replace(' ', '_'))}" for t in titles],
-        "wikidata": [None] * len(titles), "revision": [int(revision.get(t, 0)) for t in titles],
-        "modified": pa.array([0] * len(titles), pa.timestamp("ms"))})
+    import pyarrow.parquet as pq
+    t = pq.read_table(SNAPSHOT)
+    return t.append_column("modified", pa.array([0] * len(t), pa.timestamp("ms")))
 
 
 def load_dev(db):

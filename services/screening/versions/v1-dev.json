@@ -54,11 +54,11 @@
     "profile": 1000
   },
   "knowledge": {
-    "collection": "wiki_devfixtu_a3828cdf",
+    "collection": "wiki_devfixtu_fc3c61e3",
     "count": 2673,
-    "content_sha256": "a3828cdf657091cd5ddfdfc25388df8eab7212bba6c1992a9810c1f638a8b397",
+    "content_sha256": "fc3c61e39a1312f21b421ae3c67a2a2b21095bf378a6c45a4dcda443befead34",
     "index_sha256": "04024b70b5f0aa5825c161b8efb07016e70d77183f31386554d5b6af5ceda84b",
-    "source": "parity fixture passages (tools/dev_knowledge.py)"
+    "source": "fixtures/wikipedia/dev_snapshot.parquet (tools/export_wiki_fixtures.py)"
   },
   "llm": {
     "provider": "openrouter",

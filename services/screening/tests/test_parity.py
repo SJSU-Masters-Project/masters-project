@@ -137,3 +137,96 @@ def test_tier3a_cpu_extraction_matches_the_stored_spans(fx):
         assert {u1, u2} == {r.nearest_study, r.nearest_port} and abs(s1 - s2) <= TOL, r
     flipped = merged[(merged.similarity_study > THRESHOLD) != (merged.similarity_port > THRESHOLD)]
     assert ((flipped.similarity_study - THRESHOLD).abs() <= TOL).all(), flipped
+
+
+def _u_calls():
+    with open(FIX / "u_calls.jsonl", encoding="utf-8") as f:
+        return [json.loads(line) for line in f]
+
+
+def _stored_resolutions(fx):
+    """(term, sentence[:600]) -> the study's resolution record for it."""
+    from screening.pipeline import context_of
+    out = {}
+    for r in fx["res"].itertuples():
+        ctx = context_of(fx["resumes"][r.profile_id], r.start)[:600]
+        out.setdefault((r.term, ctx), r)
+    return out
+
+
+def _text(value):
+    """A missing short description as None, as the knowledge search returns it (pandas reads it as NaN)."""
+    return None if pd.isna(value) else value
+
+
+class LoggedReply:
+    """Serves the study's logged reply and records the hash of the prompt the port built."""
+
+    def __init__(self, reply, sent):
+        self.reply, self.sent = reply, sent
+
+    def json(self, system, user, schema, name="reply", max_tokens=400, seed=None):
+        self.sent["hash"] = prompt_hash(system, user)
+        return self.reply
+
+
+def replay_resolutions(fx, placement_floor=0.45):
+    """Every fixture agent U prompt rebuilt by the port from its term, sentence and the exported articles, with the
+    study's logged reply served: (prompts that differ from the logged one, records that differ from the stored,
+    the similarity of each accepted placement)."""
+    from screening.assets import esco_skills
+    from screening.link import Linker
+    snap = pd.read_parquet(FIX.parent / "wikipedia" / "dev_snapshot.parquet").set_index("title")
+    linker = Linker(device="cpu")
+    resolver = mechanisms.TermResolver(linker, esco_skills(), None, None, placement_floor=placement_floor,
+                                       cheap=False)
+    stored = _stored_resolutions(fx)
+    bad_prompts, bad_records, placed = [], [], []
+    for call in _u_calls():
+        passages = [{"title": p["title"], "description": _text(snap.loc[p["title"], "description"]),
+                     "abstract": snap.loc[p["title"], "abstract"], "revision": int(snap.loc[p["title"], "revision"])}
+                    for p in call["passages"]]
+        sent = {}
+        resolver.client, resolver.search = LoggedReply(call["reply"], sent), (lambda t, c, k, p=passages: p)
+        resolver.cache.clear()
+        rec = resolver.resolve(call["term"], call["context"])
+        best = _candidates(linker, call, passages)
+        if sent.get("hash") != call["hash"] and not _tied(best):
+            bad_prompts.append(call["term"])
+        if rec["path"] == "agent" and rec["outcome"] == "esco_skill":
+            placed.append(best[rec["uri"]])
+        row = stored.get((call["term"], call["context"]))
+        if row is not None and (rec["outcome"], rec["uri"] if rec["uri"] else None, rec["path"]) != (
+                row.outcome, row.uri if isinstance(row.uri, str) else None, row.path):
+            bad_records.append(call["term"])
+    return bad_prompts, bad_records, placed
+
+
+def _candidates(linker, call, passages):
+    """The candidate skills and similarities, one more per list than shown, to see ties at the cut-off."""
+    best = dict(linker.top(call["term"], 6))
+    for p in passages:
+        gloss = f"{p['title']}. {p.get('description') or ''}. {(p['abstract'] or '')[:200]}"
+        for u, sim in linker.top(gloss, 4):
+            best[u] = max(best.get(u, 0.0), sim)
+    return best
+
+
+def _tied(best):
+    """A rebuilt prompt may differ only where candidate skills' similarities are within 1e-4 of each other."""
+    sims = sorted(best.values(), reverse=True)
+    return any(abs(a - b) <= TOL for a, b in zip(sims, sims[1:]))
+
+
+@pytest.mark.models
+def test_tier3b_agent_u_prompts_rebuilt_from_the_exported_articles_give_the_stored_resolutions(fx):
+    bad_prompts, bad_records, _ = replay_resolutions(fx)
+    assert bad_prompts == [], f"{len(bad_prompts)} prompts differ from the study's, e.g. {bad_prompts[:5]}"
+    assert bad_records == [], f"{len(bad_records)} resolutions differ from the study's, e.g. {bad_records[:5]}"
+
+
+@pytest.mark.models
+def test_tier3b_fails_when_the_placement_threshold_is_raised_above_the_lowest_placement(fx):
+    _, _, placed = replay_resolutions(fx)
+    _, bad_records, _ = replay_resolutions(fx, placement_floor=min(placed) + 1e-3)
+    assert bad_records, "raising the placement threshold changed no stored resolution"
