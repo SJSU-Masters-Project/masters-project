@@ -22,6 +22,7 @@ def main():
     p.add_argument("--profiles", type=Path, required=True)
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--allow-test", action="store_true")
+    p.add_argument("--dense-cache", type=Path)
     a = p.parse_args()
     meta = json.loads((a.index_dir / "index_metadata.json").read_text())
     for side, path in [("job", a.jobs), ("profile", a.profiles)]:
@@ -38,6 +39,22 @@ def main():
             "SELECT side,entity_id,rowid,split FROM docs"
         )
     }
+    dense = None
+    if a.dense_cache:
+        from dense_rank import load_cache
+
+        dense = load_cache(a.dense_cache)
+        if (
+            dense[0]["identity"]["source_sha256"] != meta["source_sha256"]
+            or dense[0]["identity"]["revision"]
+            != "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+        ):
+            raise ValueError("dense checkpoint or source identity mismatch")
+        for side in ("job", "profile"):
+            if set(dense[2][side]) != {
+                ident for doc_side, ident in docs if doc_side == side
+            }:
+                raise ValueError("dense index ID set mismatch")
     queries = defaultdict(set)
     for pair in pairs:
         job, profile = pair["job_id"], pair["profile_id"]
@@ -91,6 +108,38 @@ def main():
                     "split": docs[side, query_id][1],
                 }
             )
+        if dense is not None:
+            import numpy as np
+
+            _, vectors, _, positions = dense
+            query_vec = vectors[side][positions[side][query_id]]
+            dense_scores = [
+                (
+                    target_id,
+                    float(
+                        np.dot(
+                            vectors[target_side][positions[target_side][target_id]],
+                            query_vec,
+                        )
+                    ),
+                )
+                for target_id in targets
+            ]
+            if not all(np.isfinite(score) for _, score in dense_scores):
+                raise ValueError("nonfinite dense score")
+            dense_scores.sort(key=lambda item: (-item[1], item[0]))
+            for rank, (target_id, score) in enumerate(dense_scores, 1):
+                output.append(
+                    {
+                        "direction": direction,
+                        "query_id": query_id,
+                        "target_id": target_id,
+                        "method": "minilm_cosine_v1_same_shortlist",
+                        "rank": rank,
+                        "score": score,
+                        "split": docs[side, query_id][1],
+                    }
+                )
     if a.output.exists():
         raise FileExistsError("refusing to overwrite baseline output")
     pipeline.write_csv(
@@ -99,7 +148,9 @@ def main():
         output,
     )
     report = {
-        "method": "bm25_fts5_same_shortlist",
+        "methods": ["bm25_fts5_same_shortlist", "minilm_cosine_v1_same_shortlist"]
+        if dense is not None
+        else ["bm25_fts5_same_shortlist"],
         "pair_file_sha256": pipeline.digest(a.pairs),
         "split_sha256": pipeline.digest(a.index_dir / "split_manifest.csv"),
         "baseline_sha256": pipeline.digest(a.output),

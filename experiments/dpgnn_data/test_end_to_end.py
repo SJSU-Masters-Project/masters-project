@@ -271,3 +271,17 @@ class FixturePipelineTests(unittest.TestCase):
             with patch.object(sys, "argv", call), self.assertRaises(ValueError):
                 score_shortlist.main()
             self.assertFalse((root / "must_not_exist.csv").exists())
+
+            paired = root / "external_pilot_both.csv"
+            call[2] = str(combined / "development_pilot.csv")
+            call[-1] = str(paired)
+            call.extend(["--dense-cache", str(cache)])
+            with patch.object(sys, "argv", call):
+                score_shortlist.main()
+            with paired.open() as f:
+                both = list(csv.DictReader(f))
+            self.assertEqual(len(both), 4 * len(pilot))
+            self.assertEqual(
+                {r["method"] for r in both},
+                {"bm25_fts5_same_shortlist", "minilm_cosine_v1_same_shortlist"},
+            )
