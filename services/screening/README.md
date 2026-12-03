@@ -4,6 +4,30 @@ Reads resumes and job postings, finds the skills they show, links them to the ES
 does not cover (agent U), infers unstated requirements from related skills (agent T), and scores each application
 by the share of the job's requirements the resume covers. It runs as a worker beside the careers API.
 
+## How it fits together
+
+```
+careers API (Django)  --one transaction: business write + task upsert-->  MongoDB (tasks, results)
+                                                                              |  lease / fenced completion
+screening worker (this package, systemd on EC2) <-----------------------------+
+   resume.extract     file -> text -> segments -> two JobBERT taggers -> MiniLM -> ESCO v1.2.1
+   resume.resolve     terms ESCO does not cover: Wikipedia passages (Atlas Search) + LLM (OpenRouter)
+   job.process        the posting's requirements, merged with the employer's entries
+   application.screen requirement coverage, with skills inferred from related experience (LLM)
+team services host: purge (deletion with legal holds), services scheduler (run duties, fairness runs)
+```
+
+| Path | What it is |
+|---|---|
+| `screening/` | extraction, agents, coverage (ported from the study), queue, worker, gateway, purge, scheduler |
+| `screening/knowledge/` | Wikipedia loader and Atlas Search client |
+| `versions/` | pipeline version records; `DEPLOY` names the version a release deploys |
+| `fixtures/parity/` | the 50-pair parity fixture and the study's replies (see `DATA_LICENSES.md`) |
+| `qualify/` | qualification checks for a version's model endpoint |
+| `db_privileges.json` | the exact database rights of every component's user |
+| `RUNBOOK.md` | what to do for every alarm |
+| `../../deploy/screening/` | systemd units, host setup and deploy scripts, IAM templates |
+
 ## Set up
 
 ```bash
@@ -60,6 +84,18 @@ create tasks; the worker leases them. These rules are referred to by number in t
     requirements, queueing what is missing; a finished resolution wakes the screens of its applications.
 11. **Batched tasks** (`job.requirements_apply`, `version.reprocess`) work in fenced batches of 400 that record
     their progress, so a retry continues where it stopped; on shutdown they stop at a batch boundary.
+
+## Deploy
+
+Releases are tags named `screening-vX.Y.Z`. Pushing one runs `.github/workflows/deploy-screening.yml`: staging
+first, then production after approval of the `screening-production` environment. The workflow assumes the
+environment's GitHub OIDC role and sends the `screening-deploy` Systems Manager document to that environment's
+hosts tagged `screening-role=worker` and `screening-role=services`; there is no SSH. On the worker the deploy first
+runs `python -m screening.versions check-deploy <version>` and stops unless the release's version
+(`versions/DEPLOY`) is active or has its activation requested. A new host is prepared with
+`deploy/screening/setup.sh`; alarms are created with `python -m screening.alarms apply`. The first activation in an
+environment bootstraps the agents-off version (`python -m screening.versions bootstrap v1-off`); later versions are
+requested on the portal's admin page and become active when a worker of that version starts.
 
 ## Tests
 

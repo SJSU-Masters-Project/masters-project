@@ -148,6 +148,24 @@ class Worker:
         log.error("version %s is not active (active: %s); leasing nothing", self.version, active)
         return False
 
+    def hourly(self):
+        """The LLM key's remaining credit and age, for their alarms."""
+        import os
+        from datetime import UTC, datetime
+        if not self.models.agents:
+            return
+        try:
+            remaining = self.models.gateway.credit_remaining()
+            if remaining is not None:
+                metrics.emit("openrouter_credit_remaining", remaining)
+        except Outage as e:
+            log.warning("could not read the key's credit: %s", e)
+        parameter = os.environ.get("OPENROUTER_API_KEY_PARAMETER")
+        if parameter:
+            import boto3
+            changed = boto3.client("ssm").get_parameter(Name=parameter)["Parameter"]["LastModifiedDate"]
+            metrics.emit("key_age_days", (datetime.now(UTC) - changed).days)
+
     def nightly(self):
         """Once a day: retention clean-up and yesterday's drift signals."""
         from datetime import UTC, datetime, timedelta
@@ -160,8 +178,11 @@ class Worker:
     def run(self):
         threading.Thread(target=self._renew_loop, daemon=True).start()
         threading.Thread(target=self._watchdog_loop, daemon=True).start()
-        last_sweep = last_night = 0.0
+        last_sweep = last_night = last_hour = 0.0
         while not self.stopping.is_set():
+            if time.monotonic() - last_hour >= 3600:
+                self.hourly()
+                last_hour = time.monotonic()
             if time.monotonic() - last_night >= 24 * 3600:
                 self.nightly()
                 last_night = time.monotonic()

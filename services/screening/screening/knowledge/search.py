@@ -15,6 +15,7 @@ import time
 
 from pymongo.errors import PyMongoError
 
+from screening import metrics
 from screening.pipeline import query_words, rerank
 
 INDEX_NAME = "wiki"
@@ -70,6 +71,7 @@ class KnowledgeSearch:
                 docs = list(self.collection.aggregate(pipeline, maxTimeMS=int(SLOW_SECONDS * 1000)))
                 elapsed = self.clock() - start
                 self.latencies.append(elapsed)
+                metrics.emit("search_latency_seconds", round(elapsed, 3))
                 if elapsed <= SLOW_SECONDS:
                     return docs
             except PyMongoError:

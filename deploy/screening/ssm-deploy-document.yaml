@@ -1,0 +1,24 @@
+# Systems Manager command document "screening-deploy": installs and starts a tagged release on the targeted
+# instances. Created once per environment with:
+#   aws ssm create-document --name screening-deploy --document-type Command --document-format YAML \
+#     --content file://deploy/screening/ssm-deploy-document.yaml
+schemaVersion: "2.2"
+description: Deploy a screening-v* release to a screening worker or team services host
+parameters:
+  tag:
+    type: String
+    allowedPattern: "^screening-v[0-9]+\\.[0-9]+\\.[0-9]+$"
+  role:
+    type: String
+    allowedValues: [worker, services]
+mainSteps:
+  - action: aws:runShellScript
+    name: deploy
+    inputs:
+      timeoutSeconds: "5400"
+      runCommand:
+        - set -euo pipefail
+        - tmp=$(mktemp -d)
+        - git clone --quiet --depth 1 --branch "{{ tag }}" https://github.com/SJSU-Masters-Project/masters-project.git "$tmp/repo"
+        - bash "$tmp/repo/deploy/screening/deploy.sh" "{{ tag }}" "{{ role }}"
+        - rm -rf "$tmp"

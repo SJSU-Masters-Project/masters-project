@@ -246,7 +246,20 @@ class Gateway:
 
     # call records ----------------------------------------------------------------------------------------------
 
+    def credit_remaining(self):
+        """The key's remaining credit in USD (None without a limit), for the low-credit alarm."""
+        if self.kind != "openrouter":
+            return None
+        status, _, payload = self._send("GET", "key")
+        if status != 200:
+            raise Outage(f"key status unavailable ({status})")
+        return (payload or {}).get("data", {}).get("limit_remaining")
+
     def _log(self, row):
+        from screening import metrics
+        metrics.emit("llm_calls", 1, status=row["status"])
+        if row.get("cost"):
+            metrics.emit("llm_cost", row["cost"])
         if self.db is None:
             return
         self.db.llm_calls.insert_one({**row, "model": self.pins["model"], "task_id": self.context.get("task_id"),

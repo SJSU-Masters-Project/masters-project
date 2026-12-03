@@ -77,8 +77,11 @@ def t_tasks(jid, pid, reqs, base_ev, held_text, held_plus, resolved):
             yield jid, pid, r, "both", held_plus
 
 
-def main(run, out=OUT):
-    run, out = Path(run), Path(out)
+def load_run(run):
+    """The calibration run's records and two lookups: the logged agent U prompts of a resume's unlinked terms,
+    and the agent T prompts of a pair as this code rebuilds them (None when one was never logged)."""
+    from types import SimpleNamespace
+    run = Path(run)
     cfg = json.loads((run / "manifest.json").read_text())["config"]
     inputs = run.parent / Path(cfg["resumes_file"]).parent.name
     jobs = pd.read_parquet(run / "jobs.parquet")
@@ -125,6 +128,24 @@ def main(run, out=OUT):
             except KeyError:
                 return None
         return rec.asked
+
+    return SimpleNamespace(jobs=jobs, job_spans=job_spans, prof_spans=prof_spans, res=res, inf=inf, scores=scores,
+                           resumes=resumes, calls=calls, bad=bad, u_hashes=u_hashes, pair_t_hashes=pair_t_hashes)
+
+
+def prompts_by_pair(run, n, seed):
+    """{(job, profile): sorted prompt hashes} for n pairs drawn at random from the run."""
+    import random
+    r = load_run(run)
+    pairs = random.Random(seed).sample(sorted(zip(r.scores.job_id, r.scores.profile_id)), n)
+    return {(j, p): sorted(set(r.u_hashes(p)) | set(r.pair_t_hashes(j, p) or [])) for j, p in pairs}
+
+
+def main(run, out=OUT):
+    r = load_run(run)
+    out = Path(out)
+    jobs, job_spans, prof_spans, res, inf, scores = r.jobs, r.job_spans, r.prof_spans, r.res, r.inf, r.scores
+    resumes, calls, bad, u_hashes, pair_t_hashes = r.resumes, r.calls, r.bad, r.u_hashes, r.pair_t_hashes
 
     # jobs: the five with the most accepted inferences, ties by id
     inferred = inf[inf.status == "inferred"].groupby("job_id").size()

@@ -22,7 +22,7 @@ def emit(name, value, **dims):
         return
     datum = {"MetricName": name, "Value": float(value), "Timestamp": datetime.now(UTC),
              "Dimensions": [{"Name": "environment", "Value": os.environ.get("SCREENING_ENV", "local")}]
-             + [{"Name": k, "Value": str(v)[:250]} for k, v in dims.items() if k in ("kind", "priority")]}
+             + [{"Name": k, "Value": str(v)} for k, v in dims.items() if k == "priority"]}
     with _lock:
         _buffer.append(datum)
         due = time.monotonic() - _sent[0] >= FLUSH_SECONDS
