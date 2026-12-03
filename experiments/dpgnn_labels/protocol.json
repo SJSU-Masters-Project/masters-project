@@ -1,0 +1,38 @@
+{
+  "version": "pilot_protocol.v1",
+  "status": "proposed_pending_user_confirmation",
+  "note": "Acceptable error and abstention rates must be agreed BEFORE any pilot answers are seen. These values are proposals declared before any real pilot answer exists. Confirm or change them, then freeze; the checks in review.acceptance_check read this file.",
+  "thresholds": {
+    "min_binary_overlap_items": 30,
+    "human_human_kappa_min": 0.6,
+    "panel_human_agreement_min": 0.85,
+    "panel_human_kappa_min": 0.6,
+    "panel_false_known_rate_max": 0.15,
+    "order_flip_rate_max": 0.1,
+    "judge_valid_vote_rate_min": 0.9
+  },
+  "not_thresholded_but_reported": [
+    "panel abstention (unknown) rate per direction",
+    "human abstention rate per direction",
+    "class balance per direction",
+    "coverage of preference-bearing profiles",
+    "agreement by group (short profile, no stated preference, transfer-evidence cases, role group)"
+  ],
+  "human_process": {
+    "reviewers": 2,
+    "independence": "separate files, separate shuffles, opaque item ids, one direction per sitting",
+    "sample": "all pilot pairs, both directions; both consensus and disagreement items; reviewers see no model votes, scores, ranks or the other direction",
+    "adjudication": "disagreements go to an adjudication sheet showing the two human answers only; a third person (or both reviewers together) resolves; unresolved stays unknown"
+  },
+  "aggregation_rules": {
+    "valid_vote": "well-formed JSON, every quote found in its exact source text, reason code fits the verdict, verdict equals the label derived from the vote's own assessments",
+    "per_direction": "unanimous or majority of valid binary votes (at least 2 agreeing and more than the opposing and unknown votes); consensus_unknown when at least 2 unknown votes exceed the binary top; otherwise unresolved",
+    "unknown": "never converted to a rejection and never counted as a negative in training",
+    "deterministic_flags": "regex cue and literal-constraint flags are audit signals only; they are never judge votes"
+  },
+  "interpretation_limits": [
+    "Labels are judged text-based preferences, not observed behaviour",
+    "The pilot is stratified, so its class balance and abstention rates are not corpus prevalence",
+    "Cue-based coverage rates have unmeasured precision"
+  ]
+}

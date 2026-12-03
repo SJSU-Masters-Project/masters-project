@@ -1,0 +1,8 @@
+line-length = 130
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[lint.per-file-ignores]
+"tests/*" = ["E731", "E501"]
