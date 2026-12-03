@@ -235,3 +235,39 @@ class FixturePipelineTests(unittest.TestCase):
             with np.load(features / "job_minilm.npz", allow_pickle=False) as data:
                 self.assertEqual(set(data.files), {"ids", "embeddings"})
                 self.assertEqual(data["embeddings"].shape, (len(data["ids"]), 384))
+
+            # Score an independently selected pilot in both directions; reject leaks.
+            import score_shortlist
+
+            baseline = root / "external_pilot_baseline.csv"
+            call = [
+                "score_shortlist",
+                "--pairs",
+                str(combined / "development_pilot.csv"),
+                "--index-dir",
+                str(out),
+                "--jobs",
+                str(jobs),
+                "--profiles",
+                str(profiles),
+                "--output",
+                str(baseline),
+            ]
+            with patch.object(sys, "argv", call):
+                score_shortlist.main()
+            with (combined / "development_pilot.csv").open() as f:
+                pilot = list(csv.DictReader(f))
+            with baseline.open() as f:
+                baseline_rows = list(csv.DictReader(f))
+            self.assertEqual(len(baseline_rows), 2 * len(pilot))
+            self.assertEqual(
+                {r["direction"] for r in baseline_rows},
+                {"candidate_to_job", "employer_to_candidate"},
+            )
+            forbidden = root / "bad_pairs.csv"
+            forbidden.write_text("job_id,profile_id,split\nj0,p0,train\n")
+            call[2] = str(forbidden)
+            call[-1] = str(root / "must_not_exist.csv")
+            with patch.object(sys, "argv", call), self.assertRaises(ValueError):
+                score_shortlist.main()
+            self.assertFalse((root / "must_not_exist.csv").exists())
