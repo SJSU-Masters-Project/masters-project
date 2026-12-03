@@ -584,3 +584,44 @@ def test_no_personal_paths_in_committed_atsw_code():
     root = Path(A.__file__).parent
     marker = "/" + "Users/"
     assert not [p.name for p in root.rglob("*.py") if marker in p.read_text(encoding="utf-8")]
+
+
+def test_identical_ids_are_exact_even_when_the_taxonomy_reports_oov():
+    """The ESCO provider answers "oov" for any unknown term, including identical ones."""
+    tax = Tax({("pytorch", "pytorch"): rel("oov", 0.0)})
+    p = weight("pytorch", "pytorch", tax)
+    assert p.w_atsw == 1.0 and p.relation_type == "exact"
+
+
+@pytest.mark.parametrize(
+    "level,expected",
+    [
+        (["cross-sector"], 0.0),
+        (("sector-specific",), 1.0),
+        (["occupation-specific"], 1.0),
+        (["transversal"], 0.0),
+        ("cross-sectoral", 0.0),
+    ],
+)
+def test_hard_skill_share_accepts_esco_reuse_level_lists(level, expected):
+    tax = Tax({("c", "r"): rel("child_to_parent", 0.8)})
+    skills = [CandidateSkill("c", True, "q", level)]
+    out = score_candidate_job_max_alignment(
+        skills, [JobRequirement("r")], make_weight_fn(tax, Sub())
+    )
+    assert out["pair_features"][3] == expected and out["pair_feature_available"][3] is True
+    unknown = score_candidate_job_max_alignment(
+        [CandidateSkill("c", True, "q", [])], [JobRequirement("r")], make_weight_fn(tax, Sub())
+    )
+    assert unknown["pair_feature_available"][3] is False
+
+
+@pytest.mark.parametrize("uri", [None, "", 5])
+def test_missing_or_non_string_uris_are_rejected(uri):
+    fn = make_weight_fn(Tax(), Sub())
+    with pytest.raises(ValueError):
+        score_candidate_job_max_alignment([], [{"uri": uri, "importance": "required"}], fn)
+    with pytest.raises(ValueError):
+        score_candidate_job_max_alignment(
+            [CandidateSkill(uri, True, "q")], [JobRequirement("a")], fn
+        )

@@ -33,7 +33,17 @@ PAIR_FEATURE_NAMES = (
     "unmet_critical_requirement_rate",
 )
 HARD_REUSE_LEVELS = ("sector-specific", "occupation-specific")
-KNOWN_REUSE_LEVELS = (*HARD_REUSE_LEVELS, "cross-sectoral", "transversal")
+CROSS_REUSE_LEVELS = ("cross-sector", "cross-sectoral", "transversal")
+
+
+def reuse_class(level) -> str | None:
+    """ESCO reuse level(s) -> "hard", "cross" or None (unknown). Accepts a string or a list."""
+    levels = [level] if isinstance(level, str) else list(level or [])
+    if any(x in HARD_REUSE_LEVELS for x in levels):
+        return "hard"
+    if any(x in CROSS_REUSE_LEVELS for x in levels):
+        return "cross"
+    return None
 
 
 @dataclass(frozen=True)
@@ -41,7 +51,7 @@ class CandidateSkill:
     uri: str
     evidence_verified: bool
     verbatim_quote: str = ""
-    reuse_level: str | None = None
+    reuse_level: str | tuple[str, ...] | None = None  # ESCO reuse level(s) of this skill
 
 
 @dataclass(frozen=True)
@@ -50,11 +60,18 @@ class JobRequirement:
     importance: str = "required"  # "required" (rho 1.0) | "preferred" (rho 0.5)
 
 
+def _uri(value) -> str:
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"skill uri must be a non-empty string, got {value!r}")
+    return value
+
+
 def _skill(x) -> CandidateSkill:
     if isinstance(x, CandidateSkill):
+        _uri(x.uri)
         return x
     return CandidateSkill(
-        str(x["uri"]),
+        _uri(x["uri"]),
         x.get("evidence_verified") is True,
         x.get("verbatim_quote") or "",
         x.get("reuse_level"),
@@ -62,7 +79,8 @@ def _skill(x) -> CandidateSkill:
 
 
 def _requirement(x) -> JobRequirement:
-    r = x if isinstance(x, JobRequirement) else JobRequirement(str(x["uri"]), x["importance"])
+    r = x if isinstance(x, JobRequirement) else JobRequirement(x["uri"], x["importance"])
+    _uri(r.uri)
     if r.importance not in RHO:
         raise ValueError(f"importance must be 'required' or 'preferred', got {r.importance!r}")
     return r
@@ -179,10 +197,10 @@ def pair_feature_vector(
     for r in per_requirement:
         if r["exact"] or r["credit"] <= 0:
             continue  # transfer credit only
-        level = r["best_match_reuse_level"]
-        if level in KNOWN_REUSE_LEVELS:
+        kind = reuse_class(r["best_match_reuse_level"])
+        if kind is not None:
             known += r["rho"] * r["credit"]
-            if level in HARD_REUSE_LEVELS:
+            if kind == "hard":
                 hard += r["rho"] * r["credit"]
     hard_share = hard / known if known else 0.0
     unmet = sum(r["credit"] < config.tau_min for r in required) / len(required) if required else 0.0

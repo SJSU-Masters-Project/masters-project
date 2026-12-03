@@ -93,8 +93,11 @@ def checked_taxonomy(provider: TaxonomyProvider, s_c: str, s_r: str, *, beta: fl
     out = _require(provider.score_pair(s_c, s_r, beta=beta), TAXONOMY_KEYS, "taxonomy", s_c, s_r)
     if out["relation_type"] not in RELATION_TYPES:
         raise ContractViolation(f"unknown relation_type: {out['relation_type']!r}")
-    if (out["relation_type"] == "exact") != (s_c == s_r):
-        raise ContractViolation("relation_type 'exact' must hold exactly when s_c == s_r")
+    if s_c == s_r:
+        # identical ids are exact by definition, even when a taxonomy calls an unknown term "oov"
+        out = {**out, "relation_type": "exact"}
+    elif out["relation_type"] == "exact":
+        raise ContractViolation("relation_type 'exact' requires s_c == s_r")
     if out["non_transversal_mask"] not in (0, 1):
         raise ContractViolation("non_transversal_mask must be 0 or 1")
     return out

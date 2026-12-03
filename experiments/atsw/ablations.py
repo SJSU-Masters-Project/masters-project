@@ -131,7 +131,9 @@ def load_examples(labels_path, pairs_path, *, splits=("train", "validation")):
                         str(s["uri"]),
                         s.get("evidence_verified") is True,
                         s.get("verbatim_quote") or "",
-                        s.get("reuse_level"),
+                        tuple(s["reuse_level"])
+                        if isinstance(s.get("reuse_level"), list)
+                        else s.get("reuse_level"),
                     )
                     for s in extracted["candidate_skills"]
                 ),
@@ -555,11 +557,15 @@ def run_ablations(
     }
 
 
-def _load_factory(spec: str):
+def _load_factory(spec: str, args: Sequence[str] = ()):
+    """``package.module:attr`` or ``package.module:Class.method``, called with ``args``."""
     module, _, attr = spec.partition(":")
     if not module or not attr:
         raise ValueError(f"expected package.module:factory, got {spec!r}")
-    return getattr(importlib.import_module(module), attr)()
+    target = importlib.import_module(module)
+    for part in attr.split("."):
+        target = getattr(target, part)
+    return target(*args)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -569,6 +575,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--taxonomy", required=True, help="package.module:factory")
     ap.add_argument("--substitutability", required=True, help="package.module:factory")
     ap.add_argument("--similarity", help="package.module:factory returning f(s_c, s_r) -> cosine")
+    ap.add_argument("--taxonomy-arg", action="append", default=[], help="factory argument")
+    ap.add_argument("--substitutability-arg", action="append", default=[], help="factory argument")
     ap.add_argument("--splits", nargs="+", default=["train", "validation"])
     ap.add_argument("--seed", type=int, default=295)
     ap.add_argument("--out", required=True)
@@ -578,10 +586,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"NOT RUN: missing artifact(s): {', '.join(missing)}", file=sys.stderr)
         return 2
     try:
-        taxonomy = _load_factory(args.taxonomy)
-        subst = _load_factory(args.substitutability)
+        taxonomy = _load_factory(args.taxonomy, args.taxonomy_arg)
+        subst = _load_factory(args.substitutability, args.substitutability_arg)
         similarity = _load_factory(args.similarity) if args.similarity else None
-    except (ImportError, AttributeError, ValueError) as exc:
+    except (ImportError, AttributeError, ValueError, TypeError, OSError) as exc:
         print(f"NOT RUN: provider unavailable: {exc}", file=sys.stderr)
         return 2
     examples, excluded = load_examples(args.labels, args.pairs, splits=tuple(args.splits))
