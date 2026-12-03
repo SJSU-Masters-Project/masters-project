@@ -407,3 +407,177 @@ def format_direction_markdown_table(results: Sequence[DirectionEvalResult]) -> s
             f"{_fmt(r.topk_judgment_coverage_at_10)} | {_fmt(r.mrr)} |"
         )
     return "\n".join(lines)
+
+
+# ------------------------------------------------------------------ incomplete judgments
+def condensed_ndcg_at_k(relevances: Sequence[int | None], k: int = 10) -> float:
+    """nDCG@k on the condensed list (Sakai, SIGIR 2007).
+
+    ``relevances`` is the system ranking, one entry per ranked item: 1/0 (or a graded gain) when
+    judged, ``None`` when unjudged. Unjudged items are REMOVED before ranking, never scored as
+    non-relevant. The ideal ranking uses all judged items in the list. NaN without a positive.
+    """
+    judged = [int(r) for r in relevances if r is not None]
+    ideal = sorted(judged, reverse=True)
+    idcg = _dcg(ideal, k)
+    if idcg <= 0:
+        return float("nan")
+    return _dcg(judged, k) / idcg
+
+
+def bpref_score(relevances: Sequence[int | None]) -> float:
+    """bpref (Buckley & Voorhees, SIGIR 2004), trec_eval form, over judged items only.
+
+    1/R * sum over relevant r of (1 - min(n_r, R) / min(R, N)), where n_r counts judged
+    non-relevant items ranked above r, R and N are the judged relevant and non-relevant counts
+    in the list. With N = 0 every relevant item contributes 1. NaN when R = 0.
+    """
+    judged = [r for r in relevances if r is not None]
+    n_rel = sum(1 for r in judged if r > 0)
+    n_non = len(judged) - n_rel
+    if n_rel == 0:
+        return float("nan")
+    total, above = 0.0, 0
+    for r in judged:
+        if r > 0:
+            total += 1.0 if n_non == 0 else 1.0 - min(above, n_rel) / min(n_rel, n_non)
+        else:
+            above += 1
+    return total / n_rel
+
+
+# ------------------------------------------------------------------------- significance
+def paired_randomization_test(
+    scores_a,
+    scores_b,
+    n_permutations: int = 10000,
+    seed: int = 295,
+) -> dict:
+    """Two-sided query-level paired randomization (sign-flip) test (Smucker et al., CIKM 2007).
+
+    Inputs are either ``{query_id: value}`` mappings (shared queries are paired) or equal-length
+    sequences. Queries where either value is NaN/None are dropped and counted. When all 2^n sign
+    assignments fit within ``n_permutations`` the test is exact (full enumeration); otherwise it
+    is Monte Carlo with the add-one estimate (Phipson & Smyth, 2010).
+    """
+    if isinstance(scores_a, dict) != isinstance(scores_b, dict):
+        raise ValueError("scores_a and scores_b must both be mappings or both be sequences")
+    if isinstance(scores_a, dict):
+        keys = sorted(set(scores_a) & set(scores_b))
+        a, b = [scores_a[q] for q in keys], [scores_b[q] for q in keys]
+    else:
+        a, b = list(scores_a), list(scores_b)
+        if len(a) != len(b):
+            raise ValueError("paired sequences must have equal length")
+    pairs = [
+        (float(x), float(y))
+        for x, y in zip(a, b, strict=True)
+        if x is not None and y is not None and not (math.isnan(x) or math.isnan(y))
+    ]
+    dropped = len(a) - len(pairs)
+    n = len(pairs)
+    if n == 0:
+        return {
+            "n_queries": 0,
+            "n_dropped": dropped,
+            "mean_diff": None,
+            "p_value": None,
+            "method": "no_queries",
+            "n_permutations": 0,
+        }
+    diffs = np.array([x - y for x, y in pairs], dtype=np.float64)
+    observed = abs(diffs.mean())
+    tol = 1e-12
+    if n < 63 and 2**n <= n_permutations:
+        total = 2**n
+        bits = (np.arange(total, dtype=np.int64)[:, None] >> np.arange(n)) & 1
+        means = ((1 - 2 * bits) * diffs).mean(axis=1)
+        p_value = float(np.sum(np.abs(means) >= observed - tol) / total)
+        method, used = "exact_enumeration", total
+    else:
+        rng = np.random.default_rng(seed)
+        hits, remaining = 0, n_permutations
+        while remaining:
+            size = min(remaining, 4096)
+            signs = rng.integers(0, 2, size=(size, n)) * 2 - 1
+            hits += int(np.sum(np.abs((signs * diffs).mean(axis=1)) >= observed - tol))
+            remaining -= size
+        p_value = float((hits + 1) / (n_permutations + 1))
+        method, used = "monte_carlo", n_permutations
+    return {
+        "n_queries": n,
+        "n_dropped": dropped,
+        "mean_diff": float(diffs.mean()),
+        "p_value": p_value,
+        "method": method,
+        "n_permutations": used,
+    }
+
+
+def holm_bonferroni_correction(p_values: dict[str, float]) -> dict[str, float]:
+    """Holm step-down adjusted p-values (monotone, capped at 1) keyed like the input."""
+    for name, p in p_values.items():
+        if p is None or math.isnan(p) or not 0.0 <= p <= 1.0:
+            raise ValueError(f"p-value for {name!r} must be in [0, 1], got {p!r}")
+    ordered = sorted(p_values.items(), key=lambda kv: (kv[1], kv[0]))
+    m, running, out = len(ordered), 0.0, {}
+    for rank, (name, p) in enumerate(ordered):
+        running = max(running, min(1.0, (m - rank) * p))
+        out[name] = running
+    return {name: out[name] for name in p_values}
+
+
+# -------------------------------------------------------------------- binary calibration
+def binary_calibration_metrics(y_true: Sequence, y_prob: Sequence, n_bins: int = 10) -> dict:
+    """PR-AUC (average precision), precision at recall 0.80/0.90, Brier score and ECE.
+
+    Pairs whose label is ``None`` (unknown) are excluded and counted, never treated as 0.
+    Probabilities must lie in [0, 1]. Tied scores are processed as one threshold. ECE uses
+    equal-width bins. PR metrics are ``None`` when there is no positive.
+    """
+    if len(y_true) != len(y_prob):
+        raise ValueError("y_true and y_prob must have equal length")
+    if n_bins < 1:
+        raise ValueError("n_bins must be positive")
+    kept = [(t, p) for t, p in zip(y_true, y_prob, strict=True) if t is not None]
+    excluded = len(y_true) - len(kept)
+    empty = {
+        "n": len(kept),
+        "n_positive": 0,
+        "n_unknown_excluded": excluded,
+        "pr_auc": None,
+        "precision_at_recall_80": None,
+        "precision_at_recall_90": None,
+        "brier_score": None,
+        "ece": None,
+    }
+    if not kept:
+        return empty
+    y = np.array([t for t, _ in kept], dtype=np.float64)
+    p = np.array([q for _, q in kept], dtype=np.float64)
+    if not np.isin(y, (0.0, 1.0)).all():
+        raise ValueError("labels must be 0, 1 or None")
+    if not np.isfinite(p).all() or p.min() < 0.0 or p.max() > 1.0:
+        raise ValueError("probabilities must be finite and within [0, 1]")
+    brier = float(np.mean((p - y) ** 2))
+    bins = np.minimum((p * n_bins).astype(int), n_bins - 1)
+    ece = 0.0
+    for b in range(n_bins):
+        m = bins == b
+        if m.any():
+            ece += m.mean() * abs(float(y[m].mean()) - float(p[m].mean()))
+    out = dict(empty, brier_score=brier, ece=float(ece), n_positive=int(y.sum()))
+    if y.sum() == 0:
+        return out
+    order = np.argsort(-p, kind="stable")
+    y_s, p_s = y[order], p[order]
+    last = np.r_[p_s[1:] != p_s[:-1], True]  # last index of each tied-score group
+    tp = np.cumsum(y_s)[last]
+    seen = np.arange(1, len(y_s) + 1)[last]
+    precision = tp / seen
+    recall = tp / y.sum()
+    out["pr_auc"] = float(np.sum(np.diff(np.r_[0.0, recall]) * precision))
+    for key, level in (("precision_at_recall_80", 0.8), ("precision_at_recall_90", 0.9)):
+        reached = recall >= level - 1e-12
+        out[key] = float(precision[reached].max()) if reached.any() else None
+    return out

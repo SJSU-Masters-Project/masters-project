@@ -48,12 +48,76 @@ class DPGNNConfig:
     # - "hybrid_quadruple_directional_ssl": paper quadruple + directional_bpr_v1 + ssl
     objective_variant: str = "hybrid_quadruple_directional_ssl"
     directional_loss_weight: float = 1.0
+    # Optional structural pair features (e.g. the 5-D ATSW vector). 0 = disabled: the model,
+    # its parameters and its serialized config are exactly those without this option.
+    pair_feature_dim: int = 0
+    pair_feature_l2: float = 1e-2  # strength of ``pair_feature_l2_penalty``
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        out = asdict(self)
+        if not self.pair_feature_dim:  # keep config hashes of existing runs identical
+            del out["pair_feature_dim"], out["pair_feature_l2"]
+        return out
 
 
-class DPGNNModel(nn.Module):
+class _PairFeatureHeads:
+    """Optional L2-regularized linear directional heads over structural pair features.
+
+    Heads have no bias and start at zero, so an untrained head leaves every score unchanged.
+    They add ``w_cand . f`` to candidate->job and ``w_emp . f`` to employer->candidate scores.
+    The caller adds ``pair_feature_l2_penalty()`` to its training loss.
+    """
+
+    def _init_pair_heads(self) -> None:
+        dim = self.config.pair_feature_dim
+        if dim < 0:
+            raise ValueError("pair_feature_dim must be >= 0")
+        if dim:
+            self.cand_pair_head = nn.Linear(dim, 1, bias=False)
+            self.emp_pair_head = nn.Linear(dim, 1, bias=False)
+            nn.init.zeros_(self.cand_pair_head.weight)
+            nn.init.zeros_(self.emp_pair_head.weight)
+
+    def pair_feature_l2_penalty(self) -> torch.Tensor:
+        if not self.config.pair_feature_dim:
+            return torch.zeros(())
+        squared = self.cand_pair_head.weight.pow(2).sum() + self.emp_pair_head.weight.pow(2).sum()
+        return self.config.pair_feature_l2 * squared
+
+    def score_pairs(
+        self,
+        c_active: torch.Tensor,
+        c_passive: torch.Tensor,
+        j_active: torch.Tensor,
+        j_passive: torch.Tensor,
+        pair_features: torch.Tensor | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Row-aligned (candidate->job, employer->candidate, mutual) scores.
+
+        ``pair_features`` has shape ``(n_pairs, pair_feature_dim)``. ``None`` scores without
+        structural features. Features passed to a model built with ``pair_feature_dim=0``, a
+        wrong shape or non-finite values raise instead of being silently ignored.
+        """
+        cand = DPGNNModel.score_candidate_to_job(c_active, j_passive)
+        emp = DPGNNModel.score_employer_to_candidate(j_active, c_passive)
+        if pair_features is not None:
+            dim = self.config.pair_feature_dim
+            if not dim:
+                raise ValueError("this model was built with pair_feature_dim=0")
+            if pair_features.shape != (cand.shape[0], dim):
+                raise ValueError(
+                    f"pair_features must have shape ({cand.shape[0]}, {dim}), "
+                    f"got {tuple(pair_features.shape)}"
+                )
+            if not torch.isfinite(pair_features).all():
+                raise ValueError("pair_features must be finite")
+            feats = pair_features.to(device=cand.device, dtype=cand.dtype)
+            cand = cand + self.cand_pair_head(feats).squeeze(-1)
+            emp = emp + self.emp_pair_head(feats).squeeze(-1)
+        return cand, emp, DPGNNModel.score_mutual(cand, emp)
+
+
+class DPGNNModel(_PairFeatureHeads, nn.Module):
     """Dual-Perspective Graph Neural Network with explicit directional scoring and cold-start."""
 
     def __init__(
@@ -87,6 +151,7 @@ class DPGNNModel(nn.Module):
 
         self.dropout = nn.Dropout(config.dropout)
         self._reset_parameters()
+        self._init_pair_heads()  # after the base initialization, which it therefore cannot alter
 
     def _reset_parameters(self) -> None:
         for emb in (
@@ -295,7 +360,7 @@ class DPGNNModel(nn.Module):
         return 0.5 * cand_to_job + 0.5 * emp_to_cand
 
 
-class TwoHeadTextComparator(nn.Module):
+class TwoHeadTextComparator(_PairFeatureHeads, nn.Module):
     """Two-head text-only comparator isolating the contribution of graph propagation.
 
     Uses the exact same frozen document features, hidden dimension, directional dot-product
@@ -314,6 +379,7 @@ class TwoHeadTextComparator(nn.Module):
         self.job_active_head = nn.Linear(d_out, d_out)
         self.job_passive_head = nn.Linear(d_out, d_out)
         self.dropout = nn.Dropout(config.dropout)
+        self._init_pair_heads()  # same optional heads, so the comparison stays like for like
 
     def encode_candidates(self, cand_text: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         h = self.dropout(torch.relu(self.shared_proj(cand_text)))
