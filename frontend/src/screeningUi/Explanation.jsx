@@ -228,7 +228,7 @@ export function ExplanationDialog({ applicationId, title, onClose, canAnswer = f
                         </div>
                         <div className={styles.stat}>
                             <div className={styles.statValue}>{pct(data.scores?.base)}</div>
-                            <div className={styles.statLabel}>from skills stated in the resume</div>
+                            <div className={styles.statLabel}>from skills matched directly</div>
                         </div>
                         <div className={styles.stat}>
                             <div className={styles.statValue}>

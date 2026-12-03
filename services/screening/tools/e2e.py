@@ -7,10 +7,10 @@ Needs the stack from tools/local_stack.sh with the demo data from tools/seed_dem
 its expected state within its time limit stops the run with a screenshot of the page and a non-zero exit.
 """
 import re
-import subprocess
 import sys
 from pathlib import Path
 
+import seed_demo  # tools/seed_demo.py, beside this file
 from playwright.sync_api import expect, sync_playwright
 
 URL = "http://localhost:5173"
@@ -139,8 +139,7 @@ def employer_post(browser, files):
     r.shot("requirements-saved")
     r.nav("Company")
     p.locator("li", has_text="Failure Analysis Engineer").get_by_role("button", name="Publish").click()
-    subprocess.run(["uv", "run", "python", "tools/seed_demo.py", "--apply", "36044"], cwd=SVC, check=True,
-                   env={**__import__("os").environ, "SCREENING_ENV": "local"}, capture_output=True)
+    seed_demo.apply_later("36044")
     p.locator("li", has_text="Failure Analysis Engineer").get_by_role("link", name="Applicants").click()
     expect(p.get_by_role("button", name="Explain")).to_have_count(5, timeout=LONG * 2)
     r.shot("applicants-ranked", all_views=True)
@@ -196,8 +195,10 @@ def logs_hold_no_resume_text():
 
 def main():
     files = OUT / "files"
-    subprocess.run(["uv", "run", "python", "tools/seed_demo.py", "--docx", str(files)], cwd=SVC, check=True,
-                   env={**__import__("os").environ, "SCREENING_ENV": "local"})
+    files.mkdir(parents=True, exist_ok=True)
+    rid = seed_demo.MAIN_CANDIDATE[1]
+    (files / f"resume_{rid}.docx").write_bytes(seed_demo.as_docx(seed_demo.resume_text(rid)))
+    (files / "job_36044.txt").write_text(seed_demo.job_texts()["36044"])
     flows = [lambda b: candidate_skills(b, files), candidate_apply, lambda b: employer_post(b, files),
              employer_answer, admin]
     with sync_playwright() as pw:

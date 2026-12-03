@@ -163,7 +163,7 @@ describe('Applicants', () => {
         const el = await mount(<JobScreeningPage id="j1" />)
         const card = el.querySelector('li')
         expect(card.querySelector('div > div').textContent).toBe('Applicant')
-        expect(card.textContent).toContain('From stated skills: 40%')
+        expect(card.textContent).toContain('From skills matched directly: 40%')
         expect(card.textContent).toContain('2 in the resume, 1 not shown')
         expect(card.textContent).not.toContain('meets')
         expect(button(card, 'Resume')).toBeUndefined()

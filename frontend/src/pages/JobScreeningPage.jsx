@@ -333,7 +333,7 @@ function Applicants({ items, setItems, notify }) {
                                 <div className={styles.coverage}>
                                     <CoverageBar value={a.scores.final} base={a.scores.base} />
                                     <strong>{pct(a.scores.final)}</strong>
-                                    <span className={ui.hint}>From stated skills: {pct(a.scores.base)}</span>
+                                    <span className={ui.hint}>From skills matched directly: {pct(a.scores.base)}</span>
                                 </div>
                             )}
                             <div className={styles.rowActions}>
