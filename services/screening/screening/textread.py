@@ -42,13 +42,33 @@ def sniff_type(data):
     return None
 
 
+FULL_LINE = 0.8  # a PDF line at least this share of the page's longest line was wrapped, not ended
+
+
+def unwrap(page_text):
+    """Join the lines a PDF wrapped at the page edge back into the line they belong to. A PDF stores every visual
+    line on its own, so a sentence that wraps would otherwise be split at each wrap by the segmentation, which
+    splits on line breaks. A line that fills the page width is joined to the next; one that ended a sentence is
+    still split there by the segmentation's sentence punctuation."""
+    lines = page_text.split("\n")
+    longest = max((len(x.rstrip()) for x in lines), default=0)
+    out, previous = [], ""
+    for line in lines:
+        if out and previous.strip() and line.strip() and len(previous.rstrip()) >= FULL_LINE * longest:
+            out[-1] = out[-1].rstrip() + " " + line.lstrip()
+        else:
+            out.append(line)
+        previous = line
+    return "\n".join(out)
+
+
 def _pdf_text(data):
     from pypdf import PdfReader
 
     reader = PdfReader(BytesIO(data))
     if reader.is_encrypted:
         raise ValueError("encrypted PDF")
-    return "\n".join(page.extract_text() or "" for page in reader.pages[:MAX_PDF_PAGES])
+    return "\n".join(unwrap(page.extract_text() or "") for page in reader.pages[:MAX_PDF_PAGES])
 
 
 def _docx_text(data):

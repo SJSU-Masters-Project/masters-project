@@ -71,3 +71,23 @@ def test_reading_past_the_memory_limit_is_refused(monkeypatch):
 def test_english_check():
     assert is_english((FILES / "resume_10004.txt").read_text())
     assert not is_english(extract_text((FILES / "resume_es.docx").read_bytes())[0])
+
+
+def test_lines_a_pdf_wrapped_are_joined_and_short_lines_kept():
+    from screening.textread import unwrap
+    page = ("Electrical Engineer\n"
+            "Lead electrical design and engineering activities for industrial automation and power\n"
+            "distribution projects across multiple facilities. Develop comprehensive electrical systems\n"
+            "including variable frequency drives.\n"
+            "Skills\n"
+            "AutoCAD, Python")
+    assert unwrap(page).split("\n") == [
+        "Electrical Engineer",
+        "Lead electrical design and engineering activities for industrial automation and power distribution projects "
+        "across multiple facilities. Develop comprehensive electrical systems including variable frequency drives.",
+        "Skills", "AutoCAD, Python"]
+
+
+def test_a_pdf_resume_reads_back_as_whole_sentences():
+    text, _ = extract_text((FILES / "resume_10004.pdf").read_bytes())
+    assert "industrial automation and power distribution projects" in text
