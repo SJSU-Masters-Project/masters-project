@@ -173,7 +173,7 @@ def admin(browser):
     p = r.page
     r.sign_in("Admin")
     p.goto(f"{URL}/admin")
-    expect(p.get_by_text("Versions")).to_be_visible()
+    expect(p.get_by_role("heading", name="Versions")).to_be_visible()
     r.shot("admin", all_views=True)
     r.close()
 
