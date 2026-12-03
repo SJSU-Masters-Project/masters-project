@@ -105,8 +105,11 @@ def checked_taxonomy(provider: TaxonomyProvider, s_c: str, s_r: str, *, beta: fl
 
 def checked_substitutability(
     provider: SubstitutabilityProvider, s_c: str, s_r: str, *, eta: float
-) -> dict:
-    result = provider.score_pair(s_c, s_r, eta=eta)
+) -> dict | None:
+    try:
+        result = provider.score_pair(s_c, s_r, eta=eta)
+    except KeyError:
+        return None  # the provider does not know one of the skills: unavailable, not zero
     return _require(result, SUBSTITUTABILITY_KEYS, "substitutability", s_c, s_r)
 
 

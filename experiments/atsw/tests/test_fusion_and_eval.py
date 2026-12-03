@@ -625,3 +625,17 @@ def test_missing_or_non_string_uris_are_rejected(uri):
         score_candidate_job_max_alignment(
             [CandidateSkill(uri, True, "q")], [JobRequirement("a")], fn
         )
+
+
+def test_a_skill_unknown_to_the_substitutability_index_is_unavailable_not_a_crash():
+    """The corpus index raises KeyError for non-ESCO terms; the pair gets no credit, with a reason."""
+
+    class OnlyKnown(Sub):
+        def score_pair(self, s_c, s_r, *, eta=0.7):
+            raise KeyError("unknown ESCO skill URI")
+
+    p = weight("x", "y", Tax({("x", "y"): rel("oov", 0.0)}), OnlyKnown())
+    assert (
+        p.w_atsw == 0.0 and p.s_sub is None and p.gated_out_reason == "substitutability_unavailable"
+    )
+    assert weight("x", "x", Tax(), OnlyKnown()).w_atsw == 1.0  # exact never needs the index

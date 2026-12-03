@@ -110,7 +110,7 @@ def structural_weight(
             reason = "transversal_excluded"
         else:
             sub = checked_substitutability(subst, s_c, s_r, eta=config.effective_eta)
-            s_sub = finite_or_none(sub["s_sub"])
+            s_sub = None if sub is None else finite_or_none(sub["s_sub"])
             if s_sub is None:
                 reason = "substitutability_unavailable"
             elif s_sub < config.tau_sub:
