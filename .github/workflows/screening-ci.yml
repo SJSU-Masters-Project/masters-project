@@ -13,6 +13,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     services:
       mongo:
         image: mongodb/mongodb-atlas-local:8.0.38-20261124T121746Z@sha256:7320595f400f078dd2535732e4e046b5a32d84fdc66cd483e210e6fc02aeddaa
@@ -51,4 +52,4 @@ jobs:
           key: screening-assets-${{ hashFiles('services/screening/screening/assets.py') }}
       - run: uv run python -m screening.assets --check || uv run python -m screening.assets
       - name: Unit, queue and parity tests (tiers 1, 2 and 3a)
-        run: uv run pytest
+        run: uv run pytest -v --durations=15

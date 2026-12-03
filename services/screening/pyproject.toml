@@ -44,3 +44,5 @@ packages = ["screening"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["models: needs the pinned models and ESCO files"]
+# a test running past 10 minutes prints every thread's stack, so a hang shows where it is
+faulthandler_timeout = 600
