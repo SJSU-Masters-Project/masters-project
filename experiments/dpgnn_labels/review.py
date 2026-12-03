@@ -327,9 +327,5 @@ def acceptance_check(
             valid_vote_rate >= t["judge_valid_vote_rate_min"],
             f">={t['judge_valid_vote_rate_min']}",
         )
-    status = (
-        "inconclusive_sample_too_small"
-        if n < n_min
-        else ("meets_protocol" if all(c["ok"] for c in checks.values()) else "fails_protocol")
-    )
+    status = "inconclusive_sample_too_small" if n < n_min else ("meets_protocol" if all(c["ok"] for c in checks.values()) else "fails_protocol")
     return {"direction": direction, "status": status, "checks": checks}

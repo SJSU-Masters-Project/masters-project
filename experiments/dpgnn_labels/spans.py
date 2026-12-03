@@ -109,14 +109,7 @@ def locate_quote(text: str, quote: str, *, prefer_last=False) -> SpanMatch | Non
 
 def validate_span(text: str, quote: str, start, end) -> bool:
     """Contract check: integer offsets inside the text and ``text[start:end] == quote``."""
-    return (
-        type(start) is int
-        and type(end) is int
-        and isinstance(quote, str)
-        and bool(quote)
-        and 0 <= start < end <= len(text)
-        and text[start:end] == quote
-    )
+    return type(start) is int and type(end) is int and isinstance(quote, str) and bool(quote) and 0 <= start < end <= len(text) and text[start:end] == quote
 
 
 def mask_spans(text: str, spans, *, fill: str = "█") -> str:

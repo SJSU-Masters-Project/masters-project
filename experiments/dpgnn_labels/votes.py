@@ -17,6 +17,7 @@ from . import schema as S
 from .sources import (
     candidate_view_preference,
     employer_view_cv,
+    preference_occurrences,
     text_sha256,
 )
 from .spans import locate_quote, quote_problem
@@ -67,6 +68,7 @@ class PairContext:
     employer_cv_view: str  # CV with the preference span masked (same length / offsets)
     preference_text: str  # "" when the candidate states no preference
     pref_span: object | None  # PreferenceSpan | None
+    masked_spans: tuple = ()  # every occurrence of the preference string (all hidden from employer judges)
 
     @classmethod
     def build(cls, store, job_id: str, profile_id: str) -> PairContext:
@@ -74,7 +76,8 @@ class PairContext:
         view, span = employer_view_cv(prof)
         pref_text, _ = candidate_view_preference(prof)
         return cls(job_id, profile_id, job["Long Description"], job.get("Position", ""),
-                   prof["CV"], view, pref_text, span)  # fmt: skip
+                   prof["CV"], view, pref_text, span,
+                   tuple(preference_occurrences(prof["CV"], prof.get("Looking For"))))  # fmt: skip
 
     def resolve_text(self, source: dict) -> str | None:
         """Exact text for a SourceRef-shaped dict (used by the export validator)."""
@@ -218,7 +221,7 @@ def parse_employer_vote(entry: dict, ctx: PairContext, judge: str, **meta) -> Vo
                 ev_m = locate_quote(ctx.cv, ev)
                 if ev_m is None:
                     probs.append("evidence_not_in_resume")
-                elif ctx.pref_span and ev_m.start < ctx.pref_span.end and ev_m.end > ctx.pref_span.start:
+                elif any(ev_m.start < b and ev_m.end > a for a, b in ctx.masked_spans):
                     probs.append("evidence_in_masked_preference_region")
                     ev_m = None
         if met and (ev_m is None or kind == "none"):

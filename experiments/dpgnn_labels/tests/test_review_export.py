@@ -27,20 +27,6 @@ def test_export_creates_one_file_per_reviewer_and_direction_with_a_separate_key(
 
 def test_reviewer_files_contain_no_ids_ranks_scores_votes_or_other_direction(store, tmp_path):
     R.export_review(PAIRS, store, tmp_path, seed=11)
-    banned = (
-        "J1",
-        "J2",
-        "P1",
-        "P2",
-        "rank",
-        "score",
-        "vote",
-        "panel",
-        "bm25",
-        "minilm",
-        "employer_label",
-        "candidate_label",
-    )
     for path in tmp_path.glob("review_R*_*.csv"):
         rows = read_csv(path)
         assert list(rows[0]) == R.REVIEW_COLUMNS
@@ -154,10 +140,7 @@ def test_acceptance_uses_the_predeclared_protocol_and_flags_small_samples():
     assert R.acceptance_check(tiny, PROTOCOL, S.EMPLOYER)["status"] == "inconclusive_sample_too_small"
     panel = {i: i % 2 for i in range(40)}
     good = R.panel_vs_human(panel, dict(panel))
-    assert (
-        R.acceptance_check(good, PROTOCOL, S.EMPLOYER, human_kappa=0.8, order_flip=0.05, valid_vote_rate=0.95)["status"]
-        == "meets_protocol"
-    )
+    assert R.acceptance_check(good, PROTOCOL, S.EMPLOYER, human_kappa=0.8, order_flip=0.05, valid_vote_rate=0.95)["status"] == "meets_protocol"
     bad = R.panel_vs_human(panel, {i: 1 - (i % 2) if i < 20 else i % 2 for i in range(40)})
     res = R.acceptance_check(bad, PROTOCOL, S.EMPLOYER)
     assert res["status"] == "fails_protocol" and not res["checks"]["panel_human_agreement"]["ok"]

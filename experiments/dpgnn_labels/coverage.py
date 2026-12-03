@@ -96,10 +96,10 @@ def _rates(pm, jm, ph, label):
             "profile_states_job_silent": round(float((pc & ~jc).mean()), 4),
         }
     nonrole = sum(D.BIT[d] for d in NON_ROLE)
-    p_any, j_any = (pm & nonrole) > 0, (jm & nonrole) > 0
+    p_any = (pm & nonrole) > 0
     both_any = (pm & jm & nonrole) > 0
     cond = sum(D.BIT[d] for d in COND)
-    pc_any, jc_any = (pm & cond) > 0, (jm & cond) > 0
+    pc_any = (pm & cond) > 0
     cboth = (pm & jm & cond) > 0
     out["any_work_condition_dimension"] = {
         "profile_states": round(float(pc_any.mean()), 4),
@@ -136,16 +136,10 @@ def measure(jobs_path, profiles_path, *, sample_pairs=1_000_000, seed=295, limit
             "looking_for_literally_inside_cv": int(sum(occ.values())),
             "looking_for_occurrences_in_cv": {str(k): v for k, v in sorted(occ.items())},
             "without_looking_for_but_cv_contains_looking_for_phrase": int(pstats["without_lf_but_cv_says_looking_for"]),
-            "dimension_cue_rate_among_with_looking_for": {
-                d: round(float(((pmask[has_lf] & D.BIT[d]) > 0).mean()), 4) for d in D.DIMENSIONS
-            },
+            "dimension_cue_rate_among_with_looking_for": {d: round(float(((pmask[has_lf] & D.BIT[d]) > 0).mean()), 4) for d in D.DIMENSIONS},
             "hard_cue_rate_among_with_looking_for": round(float(phard[has_lf].mean()), 4),
-            "with_looking_for_and_no_concrete_cue_incl_tech": round(
-                float(((pmask[has_lf] & sum(D.BIT[d] for d in NON_ROLE)) == 0).mean()), 4
-            ),
-            "with_looking_for_and_no_work_condition_cue": round(
-                float(((pmask[has_lf] & sum(D.BIT[d] for d in COND)) == 0).mean()), 4
-            ),
+            "with_looking_for_and_no_concrete_cue_incl_tech": round(float(((pmask[has_lf] & sum(D.BIT[d] for d in NON_ROLE)) == 0).mean()), 4),
+            "with_looking_for_and_no_work_condition_cue": round(float(((pmask[has_lf] & sum(D.BIT[d] for d in COND)) == 0).mean()), 4),
         },
         "jobs": {
             "total": int(len(jmask)),
@@ -169,9 +163,7 @@ def measure(jobs_path, profiles_path, *, sample_pairs=1_000_000, seed=295, limit
     pm_all = np.where(pmask[pi_all] < 0, 0, pmask[pi_all])
     report["pairability_random_pairs_all_profiles"] = _rates(pm_all, jmask[ji], phard[pi_all], "random pairs, any profile")
     pi_lf = lf_idx[rng.integers(0, n_lf, sample_pairs)]
-    report["pairability_random_pairs_profiles_with_looking_for"] = _rates(
-        pmask[pi_lf], jmask[ji], phard[pi_lf], "random pairs, profile has Looking For"
-    )
+    report["pairability_random_pairs_profiles_with_looking_for"] = _rates(pmask[pi_lf], jmask[ji], phard[pi_lf], "random pairs, profile has Looking For")
     # same-category pairs (profile has Looking For)
     by_cat: dict[str, np.ndarray] = {}
     lf_cats = np.array([pcats[i] for i in lf_idx])
@@ -186,9 +178,7 @@ def measure(jobs_path, profiles_path, *, sample_pairs=1_000_000, seed=295, limit
         pos = np.flatnonzero(jc[pick] == c)
         if len(pos):
             sel[pos] = rng.choice(pool, size=len(pos))
-    report["pairability_same_category_profiles_with_looking_for"] = _rates(
-        pmask[sel], jmask[pick], phard[sel], "same Primary Keyword, profile has Looking For"
-    )
+    report["pairability_same_category_profiles_with_looking_for"] = _rates(pmask[sel], jmask[pick], phard[sel], "same Primary Keyword, profile has Looking For")
     report["source_hashes"] = {k: v["sha256"] for k, v in SOURCE_LOCK.items()}
     report["params"] = {"sample_pairs": sample_pairs, "seed": seed, "limit": limit}
     report["seconds"] = round(time.time() - t0, 1)

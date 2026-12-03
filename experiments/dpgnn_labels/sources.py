@@ -77,6 +77,17 @@ def locate_preference(cv_text: str, looking_for: str | None) -> PreferenceSpan |
     return PreferenceSpan(last, last + len(looking_for), n)
 
 
+def preference_occurrences(cv_text: str, looking_for: str | None) -> list[tuple[int, int]]:
+    """EVERY exact occurrence of the preference string inside the CV (all must be masked)."""
+    if not looking_for or not looking_for.strip() or not cv_text:
+        return []
+    out, pos = [], cv_text.find(looking_for)
+    while pos >= 0:
+        out.append((pos, pos + len(looking_for)))
+        pos = cv_text.find(looking_for, pos + len(looking_for))
+    return out
+
+
 class DictStore:
     """In-memory store. ``jobs``/``profiles`` map id -> {field: text}."""
 
@@ -148,7 +159,7 @@ def employer_view_cv(profile: dict) -> tuple[str, PreferenceSpan | None]:
     span = locate_preference(cv, profile.get("Looking For"))
     if span is None:
         return cv, None
-    return mask_spans(cv, [(span.start, span.end)]), span
+    return mask_spans(cv, preference_occurrences(cv, profile.get("Looking For"))), span
 
 
 def candidate_view_preference(profile: dict) -> tuple[str, PreferenceSpan | None]:

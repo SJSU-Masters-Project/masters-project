@@ -74,10 +74,7 @@ def build_batch_prompt(direction: str, store, job_id: str, profile_ids, *, seed:
         blocks.append(f"### Candidate {cid}\n#### {heading}\n{body}")
     template = rubric_text(direction)
     prompt = (
-        template.replace("{job_id}", job_id)
-        .replace("{job_title}", job.get("Position", ""))
-        .replace("{job_text}", job_text)
-        .replace("{candidates}", "\n\n".join(blocks))
+        template.replace("{job_id}", job_id).replace("{job_title}", job.get("Position", "")).replace("{job_text}", job_text).replace("{candidates}", "\n\n".join(blocks))
     )
     return BatchPrompt(direction, job_id, prompt, cmap, seed, S.RUBRIC_VERSIONS[direction],
                        text_sha256(template), text_sha256(prompt), trunc)  # fmt: skip

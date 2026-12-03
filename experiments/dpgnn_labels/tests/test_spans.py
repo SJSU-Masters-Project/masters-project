@@ -89,3 +89,23 @@ def test_evidence_validation_catches_hash_and_offset_errors(ctx):
     assert "evidence_offsets_do_not_match_source" in S.validate_evidence_item(bad_off, resolve)
     foreign = dict(ok, source={"entity": "profile", "entity_id": "P999", "field": "CV"})
     assert S.validate_evidence_item(foreign, resolve) == ["evidence_source_unresolvable"]
+
+
+def test_every_copy_of_a_duplicated_preference_is_masked_and_cannot_be_cited(store):
+    """Regression: a real pilot profile stated its preference twice; only the last copy was masked."""
+    from dpgnn_labels import votes as V
+    from dpgnn_labels.sources import DictStore, preference_occurrences
+
+    pref = "Remote role only in a product company"
+    cv = f"{pref}. Backend developer with 6 years of Python and Django experience. Built SQL services. {pref}"
+    st = DictStore({"J1": store.job("J1")}, {"P9": {"CV": cv, "Looking For": pref}})
+    assert len(preference_occurrences(cv, pref)) == 2
+    view, span = employer_view_cv(st.profile("P9"))
+    assert pref not in view and len(view) == len(cv) and span.occurrences == 2
+    ctx = V.PairContext.build(st, "J1", "P9")
+    assert len(ctx.masked_spans) == 2
+    answer = {"verdict": 1, "reason_code": "requirements_met_direct", "reason": "x", "requirements": [
+        {"requirement": "Strong Python experience with Django", "importance": "core", "main": True,
+         "evidence": "Remote role only in a product company", "evidence_kind": "direct", "met": True}]}  # fmt: skip
+    v = V.parse_employer_vote(answer, ctx, "j")
+    assert not v.valid and "evidence_in_masked_preference_region" in v.problems

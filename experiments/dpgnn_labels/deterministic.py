@@ -28,7 +28,7 @@ _P = {
     "employment_type": r"\b(full[- ]?time|part[- ]?time|contract(or)?|freelanc\w*|b2b|intern(ship)?|fixed[- ]term|permanent)\b",
     "compensation": r"(\$\s?\d|\d\s?\$|\b\d+\s?k\b|\b(usd|eur|uah|salary|compensation|net|gross|per month|/month|hourly)\b)",
     "company_type": r"\b(product( company)?|start-?up|outsourc\w*|outstaff\w*|agency|enterprise|corporation|consultanc\w*|saas)\b",
-    "tech_stack": r"\b(python|java(script)?|typescript|c\+\+|c#|\.net|php|ruby|golang|go|rust|scala|kotlin|swift|react|angular|vue|node(\.js)?|django|flask|spring|sql|postgres(ql)?|mysql|mongodb|redis|kafka|docker|kubernetes|aws|azure|gcp|linux|git|selenium|figma|unity|ios|android|flutter|devops|machine learning|data science|qa)\b",
+    "tech_stack": r"\b(python|java(script)?|typescript|c\+\+|c#|\.net|php|ruby|golang|go|rust|scala|kotlin|swift|react|angular|vue|node(\.js)?|django|flask|spring|sql|postgres(ql)?|mysql|mongodb|redis|kafka|docker|kubernetes|aws|azure|gcp|linux|git|selenium|figma|unity|ios|android|flutter|devops|machine learning|data science|qa)\b",  # noqa: E501
     "role_words": r"\b(developer|engineer|manager|designer|analyst|tester|qa|devops|architect|lead|specialist|administrator|recruiter|writer|scientist)\b",
 }
 CUES = {k: re.compile(v, re.IGNORECASE) for k, v in _P.items()}
@@ -37,7 +37,8 @@ HARD_CUE = re.compile(
     re.IGNORECASE,
 )
 LOOKING_FOR_PHRASE = re.compile(r"\blooking for\b", re.IGNORECASE)
-_NEG = re.compile(r"(no|not|non|without|never)[\s-]*$", re.IGNORECASE)
+_NEG = re.compile(r"\b(no|not|non|without|never|cannot|can't|don't|doesn't)\b", re.IGNORECASE)
+_CLAUSE_BREAK = re.compile(r"[.;,!?:\n]")
 
 
 def dimension_mask(text: str) -> int:
@@ -53,12 +54,19 @@ def has_hard_cue(text: str) -> bool:
     return bool(HARD_CUE.search(text or ""))
 
 
+def _negated(text: str, pos: int) -> bool:
+    """A negation word earlier in the same clause (within 30 characters) negates the cue."""
+    window = text[max(0, pos - 30) : pos]
+    parts = _CLAUSE_BREAK.split(window)
+    return bool(_NEG.search(parts[-1])) if parts else False
+
+
 def work_modes(text: str) -> set[str]:
     """Explicit, un-negated work-mode words. Ambiguous (negated) mentions are dropped."""
     found = set()
     for m in CUES["work_mode"].finditer(text or ""):
         word = m.group(0).lower()
-        if _NEG.search((text or "")[max(0, m.start() - 12) : m.start()]):
+        if _negated(text or "", m.start()):
             continue
         if word.startswith("remote") or "home" in word or word == "wfh":
             found.add("remote")
