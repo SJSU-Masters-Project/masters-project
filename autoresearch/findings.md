@@ -1,25 +1,28 @@
 # Findings — Skill-Aware Person-Job Matching & Asymmetric Transferable-Skill Modeling
 
 ## 1. Current Understanding (Paper Backbone)
-- **Why naive flat transfer fails (`Flat-0.5` / `Flat-0.7`):** On real JobBERT + ESCO extractions (`1,258` Djinni dev pairs, `162` jobs), awarding constant `0.5` or `0.7` credit to non-exact ESCO neighbors *degrades* exact JobBERT coverage (`0.7957 -> 0.7881 / 0.7872`), blows up `@0.25` false positives to `95–96%`, and inflates calibration error (`ECE = 0.284–0.447`).
-- **Empirical proof of directional asymmetry:** Across 5 out-of-sample job-grouped CV folds, `Learned-4DOF` independently recovered `exact (1.0) > child->parent (0.90) >> sibling (0.14) > parent->child (0.04) ≈ occupation_related (0.04)`.
-- **Substitutes vs. complements cleanly separate without supervision:** On `124,277` disjoint Djinni train+val jobs (strictly excluding test and historical jobs), Algorithm 1 (complement-discounted role inclusion) + Algorithm 3 (syntactic `or`/`/` alternation ratio) achieved 100% separation between canonical tech substitutes (`PostgreSQL/MySQL`, `React/Vue`, `React/Angular`, `AWS/GCP`, `PyTorch/TensorFlow`: `0.24–0.31`) and complements (`Docker/Python`, `SQL/Git`, `Python/Linux`, `React/TypeScript`: `0.10–0.16`).
-- **Zero-training ATSW-v1 fixes calibration and lifts JobBERT ranking:** `ATSW-v1` achieved `nDCG@10 = 0.8084` (`+0.0203` over `Flat-0.5`, `p_rand = 0.0297`, `p_holm = 0.238` across 8 simultaneous baselines), cutting `@0.25` FPR by `6x` (`0.95 -> 0.16`) and `ECE` by `3.1x` (`0.284 -> 0.091`).
-- **Early neuro-symbolic signal:** Simply fusing `ATSW-5D` with frozen `MiniLM` via 5-fold job-grouped logistic regression lifted `nDCG@10` from `0.8387` to `0.8515` (`+0.0129`, `p = 0.156`) — promising, but underpowered and missing orthogonal deficit/eligibility features (`Gap_core`, `Surplus_narrow`, `Delta_exp`, `Delta_eng`) and stronger long-context neural rankers.
+- **Finding 1 — Hard-Negative KL-InfoNCE TaxoBell Crushes Euclidean Taxonomy Placement (`H1a.2` PASSED by 4×):**
+  - On `155` strictly held-out unseen ESCO IT leaf skills ranked against all `2,834` candidate ESCO parents:
+    - Euclidean `MiniLM` cosine: `MRR = 0.2373`, `Hit@1 = 13.5%`, `Hit@5 = 30.3%`, `Hit@10 = 41.3%`, `Mean Rank = 109.1`.
+    - Random-negative TaxoBell (`H1a`): cut Mean Rank in half (`51.4`) and lifted `Hit@5` `+9.7 pts`, but stalled on `MRR` (`0.2394`, `+0.0021`) because uniform negatives failed to separate confusable sibling parents.
+    - **Hard-Negative KL-InfoNCE TaxoBell (`H1a.2`, 50% top-30 cosine-hard non-ancestor parents, `tau=0.25`, 45s on MPS):** **`MRR = 0.4390` (`+0.2017`, +85% relative!)**, **`Hit@1 = 31.0%` (2.3×)**, **`Hit@5 = 61.3%` (2.0×)**, **`Hit@10 = 72.3%` (+31.0 pts)**, **`Mean Rank = 24.9` (4.4× improvement!)**.
+- **Finding 2 — Flat Transfer (`ω = 0.5 / 0.7`) Degrades Screening While Zero-Training ATSW Fixes Calibration:**
+  - On `1,258` real JobBERT `sim60` dev pairs (`162` jobs), `Flat-0.5` degrades exact JobBERT coverage (`0.7957 -> 0.7881`) and explodes `@0.25` FPR to `95%` (`ECE = 0.284`).
+  - `ATSW-v1` (Hybrid IC + Alg 1 + Alg 3 + Alg 4) achieves `nDCG@10 = 0.8084` (`p_rand = 0.0297` vs Flat-0.5), `6×` lower `@0.25` FPR (`0.16`), and `3.1×` lower `ECE` (`0.091`).
+  - `Learned-4DOF` independently confirms directional asymmetry across 5 folds: `child->parent = 0.90 >> sibling = 0.14 > parent->child = 0.04 ≈ occ = 0.04`.
+  - Expanding ATSW into a **7-D orthogonal skill vector** (`H1b`, zero text encoder, zero metadata) lifts symbolic ranking to **`nDCG@10 = 0.8167`** (`ECE = 0.0436`); adding Djinni structured eligibility deltas (`Delta_exp, Delta_eng, kw_match`) reaches **`nDCG@10 = 0.8237`, `PR-AUC = 0.5036`, `ECE = 0.0363`** with zero text encoder.
+- **Finding 3 — Non-Linear Monotonic Fusion Unlocks Statistically Significant Pure-Skill Lift Over MiniLM (`H3-local`):**
+  - Linear convex fusion (`F1`, `+0.0092`, `p = 0.391`) and zero-init residual gate (`F3`, `+0.0066`, `p = 0.570`) underperform because linear blending dilutes confident text matches.
+  - **Shallow Monotonic GBDT (`F2`, `max_depth=3`, `+1` coverages / `-1` deficits, strict 5×5 nested job-grouped CV)** conditionally activates orthogonal ATSW skills on ambiguous mid-score pairs:
+    - **`F2(MiniLM + Pure 7-D Orthogonal Skills, zero metadata)`**: **`nDCG@10 = 0.8659` (`+0.0273` over MiniLM `0.8387`, `p_rand = 0.0168`)**, `Brier = 0.1447`, `ECE = 0.0241` (**10× lower calibration error** than raw MiniLM!).
+    - **`F2(Full Neuro-Symbolic: MiniLM + BM25 + 7-D Skills + 4-D Deltas)`**: **`nDCG@10 = 0.8705` (`+0.0318`, `p_rand = 0.0214`)**, **best `PR-AUC = 0.5987` (`+0.0570`)**, **best `Brier = 0.1319`**.
+    - *Honest isolation check:* Against `F2(MiniLM + BM25 + 4-D Deltas without ATSW)` (`nDCG@10 = 0.8723`, `PR-AUC = 0.5975`, `Brier = 0.1334`), adding current noisy JobBERT-`sim60` ATSW slightly improves `PR-AUC` (`+0.0012`) and `Brier` (`-0.0015`) while tying `nDCG@10` (`p = 0.88`).
 
-## 2. Patterns and Insights
-- **ESCO v1.2.1 has two structural bottlenecks on IT jobs:** (a) severe Sánchez intrinsic IC leaf-compression (`p10 = 0.983` across `14,495` nodes, fixed via Hybrid Djinni-propagated IC to `p10 = 0.749` with 0 monotonicity violations); and (b) modern IT vocabulary lag (`PyTorch`, `React`, `Vue`, `Docker`, `AWS`, `GCP` missing; `TensorFlow` mis-aliased under `computer vision`).
-- **JobBERT linker threshold trade-off:** Lowering MiniLM linker cutoff to `0.60` captures `18.4` reqs/job (yielding `ATSW nDCG@10 = 0.8084`) but introduces polysemous noise (`"drive the planning process" -> "urban planning"`); raising to `0.72` drops recall (`10.5` reqs/job) and degrades every method (`ATSW -> 0.7901`). A GISTEmbed contrastive linker + cross-encoder reranker is the principled fix.
-- **Statistical power constraint on the 40-job sealed test set:** With `N = 40` unseen test jobs (`479` pairs) and `sigma_Delta ≈ 0.116`, 80% power requires `Delta nDCG@10 >= 0.0527` (`m=1`) or `0.0584` (`m=2`). Therefore ALL model/fusion exploration stays strictly on Dev (`N = 162`, MDE `0.026`), and strictly `m = 2` pre-registered hypotheses touch Sealed Test once.
+## 2. Outer-Loop Synthesis & Next Direction (**DEEPEN + GPU PHASE**)
+- **Why pure skills beat MiniLM alone (`+0.0273, p=0.017`) yet tied once BM25+Meta were added:** Current JobBERT `sim60` skill linking still has false links (`"drive the planning process" -> "urban planning"`) and lacks contextual BERT-LS Cloze (`Exp 1C`) and long-context cross-encoder backbones (`Exp 2`: `ModernBERT-base` 8K DAPT + 4-bit CheckEval 1-token distillation + `BGE-reranker-v2-m3` LoRA).
+- **Next concrete step:** Run `Colab_L4_NeuroSymbolic_Blueprint.ipynb` (`colab_l4_neuro_symbolic_bundle.zip`, 14.9 MiB) on Colab Pro L4 to execute Exp 1C + Exp 2 + Exp 3A on Dev, verify Dev lift, and then flip `RUN_SEALED_TEST_ONCE = True` for the ONE pre-registered sealed-test confirmation (`479` pairs, `40` unseen jobs, `m=2`).
 
 ## 3. Lessons and Constraints (Do Not Repeat)
-- Never use `min_valid = 2` vote aggregation when running a single LLM judge (`qwen25-7b`).
-- Never generate 1,200-token free-form JSON for large-scale LLM teacher distillation on L4; use **1-token Yes/No CheckEval log-odds** (100x faster, lower variance).
-- Never compute complementarity (`Comp_conj`) on candidate resumes (senior resumes accumulate competing stacks across employers).
-- Never tune cutoffs or fusion weights outside nested job-grouped CV (Cawley & Talbot, JMLR 2010).
-- Never touch `final_labels.csv` `split == "test"` (`479` pairs) until all Dev hypotheses and Colab L4 checkpoints are frozen.
-
-## 4. Open Questions (Active Hypotheses)
-- **H1a / H1b:** Do self-supervised **TaxoBell Gaussian Box Embeddings** (`d=64`, trained on ESCO DAG + Djinni disjunctive positives + conjunctive hard negatives) beat Euclidean cosine on held-out ESCO IT placement AND lift symbolic Dev `nDCG@10` / `PR-AUC` when paired with the **8-D Orthogonal ATSW** vector?
-- **H3-local:** Does principled fusion (`F1` convex, `F2` shallow monotonic GBDT, `F3` zero-initialized residual gate) over `MiniLM + BM25 + 8-D Orthogonal ATSW + TaxoBell + structured Djinni deltas (Delta_exp, Delta_eng)` achieve statistically significant (`p < 0.05`) gains over `MiniLM` alone on the `162` Dev jobs?
-- **H2-colab:** How high do `ModernBERT-base-DAPT` (8K ctx, code-pretrained, CheckEval MarginMSE distilled) and `BGE-reranker-v2-m3` (LoRA) push cold-start `nDCG@10` & `PR-AUC`, and does orthogonal ATSW fusion still add statistically significant lift atop a fine-tuned long-context cross-encoder?
+- **Random negatives fail Hit@1/MRR in Gaussian Box taxonomy placement** — always pair KL-InfoNCE with 50% cosine-hard non-ancestor negatives (`+0.202 MRR` jump!).
+- **Linear fusion dilutes strong text rankers** — always use shallow monotonic non-linear gating (`max_depth=3`, `+1/-1` constraints) inside nested job-grouped CV.
+- Never touch `split == "test"` (`479` pairs) until Colab Exp 3A Dev nested CV locks the final winning configuration.

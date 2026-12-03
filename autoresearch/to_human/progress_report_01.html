@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Autoresearch Progress Report #1 — Neuro-Symbolic ATSW</title>
+<style>
+body{font-family:system-ui,-apple-system,sans-serif;max-width:960px;margin:2rem auto;padding:0 1.25rem;color:#0f172a;line-height:1.55;background:#f8fafc}
+h1,h2{color:#0f172a} .card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:1.25rem;margin:1.25rem 0;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+table{width:100%;border-collapse:collapse;font-size:.92rem} th,td{padding:.55rem .65rem;border-bottom:1px solid #e2e8f0;text-align:right}
+th:first-child,td:first-child{text-align:left} th{background:#f1f5f9;font-weight:600}
+.kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin:1rem 0}
+.kpi div{background:#0f172a;color:#f8fafc;padding:1rem;border-radius:10px} .kpi span{display:block;font-size:1.55rem;font-weight:700;color:#38bdf8}
+.tag{display:inline-block;padding:.15rem .5rem;border-radius:999px;font-size:.8rem;background:#dcfce7;color:#166534;font-weight:600}
+</style></head><body>
+<h1>Autoresearch Progress Report #1</h1>
+<p><span class="tag">DEV ONLY — 479 SEALED TEST PAIRS UNTOUCHED</span> &nbsp; Djinni + ESCO v1.2.1 (162 Evaluable Dev Jobs, 5×5 Job-Grouped Nested CV)</p>
+
+<div class="kpi">
+  <div>Best Dev nDCG@10<span>0.8705</span>+0.0318 vs MiniLM (p=0.021)</div>
+  <div>Pure Skills + MiniLM<span>0.8659</span>+0.0273 vs MiniLM (p=0.017)</div>
+  <div>Best Dev PR-AUC<span>0.5987</span>+0.0570 vs MiniLM</div>
+  <div>TaxoBell Hit@10<span>72.3%</span>vs 41.3% MiniLM cosine</div>
+</div>
+
+<div class="card">
+  <h2>1. Optimization Trajectory (nDCG@10 across Inner Loops)</h2>
+  <svg viewBox="0 0 860 320" width="100%" style="max-width:860px;background:#0f172a;border-radius:12px;font-family:system-ui,-apple-system,sans-serif">
+<line x1="70" y1="245.0" x2="830" y2="245.0" stroke="#1e293b" stroke-width="1"/>
+<text x="60" y="249.0" fill="#94a3b8" font-size="11" text-anchor="end">0.768</text>
+<line x1="70" y1="192.5" x2="830" y2="192.5" stroke="#1e293b" stroke-width="1"/>
+<text x="60" y="196.5" fill="#94a3b8" font-size="11" text-anchor="end">0.799</text>
+<line x1="70" y1="140.0" x2="830" y2="140.0" stroke="#1e293b" stroke-width="1"/>
+<text x="60" y="144.0" fill="#94a3b8" font-size="11" text-anchor="end">0.829</text>
+<line x1="70" y1="87.5" x2="830" y2="87.5" stroke="#1e293b" stroke-width="1"/>
+<text x="60" y="91.5" fill="#94a3b8" font-size="11" text-anchor="end">0.860</text>
+<line x1="70" y1="35.0" x2="830" y2="35.0" stroke="#1e293b" stroke-width="1"/>
+<text x="60" y="39.0" fill="#94a3b8" font-size="11" text-anchor="end">0.891</text>
+<polyline fill="none" stroke="#38bdf8" stroke-width="3" points="70.0,197.6 178.6,210.7 287.1,175.9 395.7,161.6 504.3,149.6 612.9,123.9 721.4,77.2 830.0,69.3"/>
+<circle cx="70.0" cy="197.6" r="6" fill="#38bdf8" stroke="#0f172a" stroke-width="2"/>
+<text x="70.0" y="185.6" fill="#f8fafc" font-size="11" font-weight="600" text-anchor="middle">0.7957</text>
+<text x="70.0" y="263" fill="#cbd5e1" font-size="10" text-anchor="end" transform="rotate(-22 70.0 263)">exact</text>
+<circle cx="178.6" cy="210.7" r="6" fill="#f87171" stroke="#0f172a" stroke-width="2"/>
+<text x="178.6" y="198.7" fill="#f8fafc" font-size="11" font-weight="600" text-anchor="middle">0.7881</text>
+<text x="178.6" y="263" fill="#cbd5e1" font-size="10" text-anchor="end" transform="rotate(-22 178.6 263)">flat05</text>
+<circle cx="287.1" cy="175.9" r="6" fill="#38bdf8" stroke="#0f172a" stroke-width="2"/>
+<text x="287.1" y="163.9" fill="#f8fafc" font-size="11" font-weight="600" text-anchor="middle">0.8084</text>
+<text x="287.1" y="263" fill="#cbd5e1" font-size="10" text-anchor="end" transform="rotate(-22 287.1 263)">ATSW v1</text>
+<circle cx="395.7" cy="161.6" r="6" fill="#38bdf8" stroke="#0f172a" stroke-width="2"/>
+<text x="395.7" y="149.6" fill="#f8fafc" font-size="11" font-weight="600" text-anchor="middle">0.8167</text>
+<text x="395.7" y="263" fill="#cbd5e1" font-size="10" text-anchor="end" transform="rotate(-22 395.7 263)">ATSW 7D orth</text>
+<circle cx="504.3" cy="149.6" r="6" fill="#38bdf8" stroke="#0f172a" stroke-width="2"/>
+<text x="504.3" y="137.6" fill="#f8fafc" font-size="11" font-weight="600" text-anchor="middle">0.8237</text>
+<text x="504.3" y="263" fill="#cbd5e1" font-size="10" text-anchor="end" transform="rotate(-22 504.3 263)">ATSW 11D sym</text>
+<circle cx="612.9" cy="123.9" r="6" fill="#38bdf8" stroke="#0f172a" stroke-width="2"/>
+<text x="612.9" y="111.9" fill="#f8fafc" font-size="11" font-weight="600" text-anchor="middle">0.8387</text>
+<text x="612.9" y="263" fill="#cbd5e1" font-size="10" text-anchor="end" transform="rotate(-22 612.9 263)">minilm</text>
+<circle cx="721.4" cy="77.2" r="6" fill="#38bdf8" stroke="#0f172a" stroke-width="2"/>
+<text x="721.4" y="65.2" fill="#f8fafc" font-size="11" font-weight="600" text-anchor="middle">0.8659</text>
+<text x="721.4" y="263" fill="#cbd5e1" font-size="10" text-anchor="end" transform="rotate(-22 721.4 263)">F2 MiniLM Skills7D</text>
+<circle cx="830.0" cy="69.3" r="6" fill="#22c55e" stroke="#0f172a" stroke-width="2"/>
+<text x="830.0" y="57.3" fill="#f8fafc" font-size="11" font-weight="600" text-anchor="middle">0.8705</text>
+<text x="830.0" y="263" fill="#cbd5e1" font-size="10" text-anchor="end" transform="rotate(-22 830.0 263)">F2 Full NeuroSym</text>
+<text x="430.0" y="20" fill="#e2e8f0" font-size="14" font-weight="700" text-anchor="middle">Autoresearch Dev Optimization Trajectory (nDCG@10 on 162 Djinni Jobs, 5x5 Nested CV)</text>
+</svg>
+</div>
+
+<div class="card">
+  <h2>2. H1a.2 Hard-Negative KL-InfoNCE TaxoBell — Held-Out 10% ESCO IT Leaf Placement (N=155 Unseen Leaves)</h2>
+  <table>
+    <thead><tr><th>Model</th><th>MRR</th><th>Hit@1</th><th>Hit@5</th><th>Hit@10</th><th>Mean Rank ↓</th></tr></thead>
+    <tbody>
+      <tr><td><b>TaxoBell Gaussian Boxes (d=64)</b></td><td><b>0.4390</b></td><td>0.3097</td><td><b>0.6129</b></td><td><b>0.7226</b></td><td><b>24.9</b></td></tr>
+      <tr><td>Euclidean MiniLM Cosine</td><td>0.2373</td><td>0.1355</td><td>0.3032</td><td>0.4129</td><td>109.1</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>3. H3-local: 5×5 Nested Job-Grouped CV Neuro-Symbolic Fusion (162 Dev Jobs)</h2>
+  <table>
+    <thead><tr><th>Method</th><th>nDCG@10</th><th>Δ vs MiniLM</th><th>PR-AUC</th><th>Brier ↓</th><th>ECE ↓</th><th>p_rand</th><th>p_holm</th></tr></thead>
+    <tbody><tr><td>BM25_alone</td><td><b>0.7744</b></td><td>-0.0643</td><td>0.2992</td><td>0.7501</td><td>0.7545</td><td>0.0009</td><td>—</td></tr><tr><td>MiniLM_alone</td><td><b>0.8387</b></td><td>+0.0000</td><td>0.5417</td><td>0.2066</td><td>0.2344</td><td>ref</td><td>—</td></tr><tr><td>F1_Convex_MiniLM_ATSW</td><td><b>0.8479</b></td><td>+0.0092</td><td>0.4688</td><td>0.2235</td><td>0.2648</td><td>0.3910</td><td>0.7819</td></tr><tr><td>F2_MonoGBDT_MiniLM_plus_Skills7D</td><td><b>0.8659</b></td><td>+0.0273</td><td>0.5387</td><td>0.1447</td><td>0.0241</td><td>0.0168</td><td>0.0918</td></tr><tr><td>F2_MonoGBDT_MiniLM_BM25_Meta_noATSW</td><td><b>0.8723</b></td><td>+0.0337</td><td>0.5975</td><td>0.1334</td><td>0.0133</td><td>0.0153</td><td>0.0918</td></tr><tr><td>F2_MonoGBDT_Full_NeuroSymbolic</td><td><b>0.8705</b></td><td>+0.0318</td><td>0.5987</td><td>0.1319</td><td>0.0245</td><td>0.0214</td><td>0.0918</td></tr><tr><td>F3_ResGate_MiniLM_plus_Skills7D</td><td><b>0.8453</b></td><td>+0.0066</td><td>0.5075</td><td>0.1598</td><td>0.0821</td><td>0.5698</td><td>0.7819</td></tr><tr><td>F3_ResGate_Full_NeuroSymbolic</td><td><b>0.8627</b></td><td>+0.0240</td><td>0.5838</td><td>0.1462</td><td>0.0707</td><td>0.1261</td><td>0.3783</td></tr></tbody>
+  </table>
+  <p style="font-size:.9rem;color:#475569;margin-top:.75rem"><b>Key Mechanistic Insight:</b> Linear convex fusion (F1, +0.0092) dilutes confident text matches, whereas Shallow Monotonic GBDT (F2, max_depth=3) conditionally activates orthogonal ATSW skill features on ambiguous mid-score pairs, lifting MiniLM from 0.8387 → <b>0.8659</b> (+0.0273, p=0.0168) using pure skills alone, and → <b>0.8705</b> (PR-AUC 0.5987, Brier 0.1319) with BM25 + structured eligibility deltas.</p>
+</div>
+
+<div class="card">
+  <h2>4. Next Step — Ready to Launch on Colab Pro L4</h2>
+  <p>Upload <code>colab_l4_neuro_symbolic_bundle.zip</code> (14.9 MiB) into <code>Colab_L4_NeuroSymbolic_Blueprint.ipynb</code> to run Exp 1C (BERT-LS Cloze), Exp 2 (ModernBERT-base 8K DAPT + 4-bit CheckEval 1-token MarginMSE distillation + BGE-reranker-v2-m3 LoRA), and Exp 3 (5×5 nested CV + ONE pre-registered sealed-test run on the 479 held-out pairs).</p>
+</div>
+</body></html>

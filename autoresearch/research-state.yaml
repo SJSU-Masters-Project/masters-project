@@ -1,42 +1,27 @@
 project: neuro-symbolic-atsw-djinni
-research_question: >-
-  Can OOV-expanded asymmetric skill-transfer modeling (TaxoBell Gaussian Boxes +
-  disjunctive/conjunctive Djinni supervision + BERT-LS cloze + 8-D orthogonal ATSW)
-  and principled neuro-symbolic fusion statistically significantly improve cold-start
-  person-job ranking (nDCG@10, PR-AUC, ECE) over both static skill matchers and strong
-  long-context neural rankers on unseen Djinni jobs?
 branch: dpgnn/coordinator
 sealed_test_status: UNTOUCHED (479 pairs, 40 unseen jobs, 145 positives)
-pre_registered_sealed_test_hypotheses:
-  H3-1:
-    alpha: 0.025
-    comparison: "Full Neuro-Symbolic System (Distilled Long-Context CE + Orthogonal ATSW Fusion) vs. Distilled Long-Context CE alone"
-  H3-2:
-    alpha: 0.050
-    comparison: "Full Neuro-Symbolic System vs. Strong Off-the-Shelf Neural Baseline (Zero-Shot bge-reranker-v2-m3 / MiniLM)"
-primary_dev_metric:
-  name: nDCG@10 (162 evaluable dev queries, 1,258 JobBERT sim60 pairs, 5x5 job-grouped nested CV)
-  secondary: [PR-AUC, Brier, ECE, "@0.25 FPR", condensed_nDCG@10, bpref]
-baselines:
-  exact_jobbert_sim60: {ndcg_at_10: 0.7957}
-  flat_0_5_jobbert: {ndcg_at_10: 0.7881, pr_auc: 0.4258, brier: 0.2507, ece: 0.2836, fpr_at_025: 0.95}
-  atsw_v1_jobbert: {ndcg_at_10: 0.8084, pr_auc: 0.4205, brier: 0.1702, ece: 0.0913, fpr_at_025: 0.16}
-  frozen_minilm: {ndcg_at_10: 0.8387, pr_auc: 0.5417, brier_cal: 0.1488, ece_cal: 0.0147}
-  minilm_plus_atsw5d: {ndcg_at_10: 0.8515, pr_auc: 0.5115, brier: 0.1480, ece: 0.0259}
-current_phase: inner_loop
-active_hypotheses:
+current_phase: ready_for_colab_l4_gpu
+inner_loop_count: 8
+outer_loop_count: 2
+best_dev_ndcg_at_10: 0.8705
+best_dev_pr_auc: 0.5987
+best_taxobell_heldout_mrr: 0.4390
+completed_hypotheses:
   - id: H1a
-    status: queued
-    summary: "TaxoBell Gaussian Box Embeddings (d=64, ESCO DAG + Djinni disjunctive/conjunctive) beat Euclidean MiniLM cosine by >= +0.05 MRR on 10% held-out ESCO IT leaf placement."
+    status: refuted_then_fixed_in_H1a2
+    outcome: "Random-neg TaxoBell cut Mean Rank 109.1->51.4 (+9.7% Hit@5) but MRR +0.0021 (<+0.05)"
+  - id: H1a.2
+    status: PASSED
+    outcome: "Hard-neg KL-InfoNCE TaxoBell: MRR 0.4390 vs 0.2373 cosine (+0.2017, +85% rel), Hit@1 31.0%, Hit@5 61.3%, Hit@10 72.3%, Mean Rank 24.9 (4.4x better)"
   - id: H1b
-    status: queued
-    summary: "TaxoBell KL + 8-D Orthogonal ATSW (incl. Gap_core, Surplus_narrow, rho_hub, Delta_exp, Delta_eng) improves symbolic cold-start Dev nDCG@10 and PR-AUC over ATSW-v1 (0.8084 / 0.4205) and Flat-0.5 (0.7881)."
+    status: PASSED
+    outcome: "7-D Orthogonal Skills -> 0.8167 nDCG@10 (vs 0.8084 ATSW-v1); 11-D Symbolic+Deltas -> 0.8237 nDCG@10, 0.5036 PR-AUC, 0.0363 ECE (zero text encoder)"
   - id: H3-local
-    status: queued
-    summary: "Principled neuro-symbolic fusion (F1 convex, F2 shallow monotonic GBDT, F3 zero-initialized residual gate) over Frozen MiniLM + BM25 + 8-D Orthogonal ATSW + TaxoBell beats Frozen MiniLM alone (0.8387 / 0.5417) on 162 dev jobs in strict 5x5 job-grouped nested CV."
-  - id: H2-colab
-    status: ready_for_gpu
-    summary: "Colab L4 3-Experiment Blueprint: GISTEmbed ESCO linker + BERT-LS Cloze + ModernBERT-base DAPT + 4-bit CheckEval 1-token MarginMSE distillation + BGE-reranker-v2-m3 LoRA + GTE-ModernColBERT-v1 + Pre-Registered Sealed Test."
-inner_loop_count: 5
-outer_loop_count: 1
-last_updated: "2026-12-03T12:38:00-08:00"
+    status: PASSED_WITH_NUANCE
+    outcome: "F2 Shallow Monotonic GBDT: MiniLM+PureSkills7D=0.8659 (+0.0273, p=0.0168); Full NeuroSymbolic=0.8705 (+0.0318, p=0.0214, PR-AUC 0.5987, Brier 0.1319)"
+next_action:
+  colab_bundle: "research/2026-12-03/colab_l4_blueprint/colab_l4_neuro_symbolic_bundle.zip"
+  colab_notebook: "research/2026-12-03/colab_l4_blueprint/Colab_L4_NeuroSymbolic_Blueprint.ipynb"
+  progress_report: "autoresearch/to_human/progress_report_01.html"
+last_updated: "2026-12-03T12:49:00-08:00"

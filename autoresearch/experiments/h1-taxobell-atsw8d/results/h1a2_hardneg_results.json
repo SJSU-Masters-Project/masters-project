@@ -1,0 +1,24 @@
+{
+  "taxobell_kl": {
+    "n_leaves": 155,
+    "mrr": 0.4390156732571241,
+    "hit_at_1": 0.3096774193548387,
+    "hit_at_5": 0.6129032258064516,
+    "hit_at_10": 0.7225806451612903,
+    "mean_rank": 24.89032258064516
+  },
+  "euclidean_minilm_cosine": {
+    "n_leaves": 155,
+    "mrr": 0.23731662358754738,
+    "hit_at_1": 0.13548387096774195,
+    "hit_at_5": 0.3032258064516129,
+    "hit_at_10": 0.4129032258064516,
+    "mean_rank": 109.06451612903226
+  },
+  "delta_mrr": 0.2017,
+  "delta_hit_at_5": 0.3097,
+  "delta_mean_rank": -84.17,
+  "h1a_passed_mrr_ge_005": true,
+  "config_note": "Strictly inductive held-out leaves; zero training edges incident to held-out leaves.",
+  "train_seconds": 45.34
+}

@@ -1,0 +1,98 @@
+{
+  "results": {
+    "BM25_alone": {
+      "ndcg_at_10": 0.7744,
+      "delta_vs_minilm": -0.0643,
+      "pr_auc": 0.2992,
+      "brier": 0.7501,
+      "ece": 0.7545,
+      "p_value_vs_minilm": 0.0008999100089991,
+      "p_value_holm": null
+    },
+    "MiniLM_alone": {
+      "ndcg_at_10": 0.8387,
+      "delta_vs_minilm": 0.0,
+      "pr_auc": 0.5417,
+      "brier": 0.2066,
+      "ece": 0.2344,
+      "p_value_vs_minilm": null,
+      "p_value_holm": null
+    },
+    "F1_Convex_MiniLM_ATSW": {
+      "ndcg_at_10": 0.8479,
+      "delta_vs_minilm": 0.0092,
+      "pr_auc": 0.4688,
+      "brier": 0.2235,
+      "ece": 0.2648,
+      "p_value_vs_minilm": 0.390960903909609,
+      "p_value_holm": 0.781921807819218
+    },
+    "F2_MonoGBDT_MiniLM_plus_Skills7D": {
+      "ndcg_at_10": 0.8659,
+      "delta_vs_minilm": 0.0273,
+      "pr_auc": 0.5387,
+      "brier": 0.1447,
+      "ece": 0.0241,
+      "p_value_vs_minilm": 0.016798320167983202,
+      "p_value_holm": 0.0917908209179082
+    },
+    "F2_MonoGBDT_MiniLM_BM25_Meta_noATSW": {
+      "ndcg_at_10": 0.8723,
+      "delta_vs_minilm": 0.0337,
+      "pr_auc": 0.5975,
+      "brier": 0.1334,
+      "ece": 0.0133,
+      "p_value_vs_minilm": 0.015298470152984701,
+      "p_value_holm": 0.0917908209179082
+    },
+    "F2_MonoGBDT_Full_NeuroSymbolic": {
+      "ndcg_at_10": 0.8705,
+      "delta_vs_minilm": 0.0318,
+      "pr_auc": 0.5987,
+      "brier": 0.1319,
+      "ece": 0.0245,
+      "p_value_vs_minilm": 0.021397860213978603,
+      "p_value_holm": 0.0917908209179082
+    },
+    "F3_ResGate_MiniLM_plus_Skills7D": {
+      "ndcg_at_10": 0.8453,
+      "delta_vs_minilm": 0.0066,
+      "pr_auc": 0.5075,
+      "brier": 0.1598,
+      "ece": 0.0821,
+      "p_value_vs_minilm": 0.5698430156984302,
+      "p_value_holm": 0.781921807819218
+    },
+    "F3_ResGate_Full_NeuroSymbolic": {
+      "ndcg_at_10": 0.8627,
+      "delta_vs_minilm": 0.024,
+      "pr_auc": 0.5838,
+      "brier": 0.1462,
+      "ece": 0.0707,
+      "p_value_vs_minilm": 0.1260873912608739,
+      "p_value_holm": 0.3782621737826217
+    }
+  },
+  "atsw_isolation_test": {
+    "n_queries": 162,
+    "n_dropped": 0,
+    "mean_diff": -0.0018589981506156631,
+    "p_value": 0.8763123687631237,
+    "method": "monte_carlo",
+    "n_permutations": 10000
+  },
+  "feat_names": [
+    "cov_exact_hard",
+    "cov_taxobell_resid",
+    "cov_atsw_sub_resid",
+    "gap_core_deficit",
+    "surplus_narrow",
+    "rho_hub_transversal",
+    "atsw_v1_score",
+    "delta_exp",
+    "delta_eng",
+    "exp_deficit_flag",
+    "kw_match_flag"
+  ],
+  "elapsed_seconds": 50.67
+}
