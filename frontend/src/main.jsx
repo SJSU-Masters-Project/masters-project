@@ -16,6 +16,7 @@ import ResumesPage from './pages/ResumesPage'
 import SkillsPage from './pages/SkillsPage'
 import ApplicationsPage from './pages/ApplicationsPage'
 import JobScreeningPage from './pages/JobScreeningPage'
+import AdminPage from './pages/AdminPage'
 import './theme.css'
 
 function NotFound() {
@@ -44,8 +45,9 @@ function Routes({ path }) {
     if (path === '/resumes') return <ResumesPage />
     if (path === '/skills') return <SkillsPage notFound={<NotFound />} />
     if (path === '/employer') return <EmployerPage />
-    if (screen) return <JobScreeningPage key={screen.id} id={screen.id} />
-    if (path === '/applications') return <ApplicationsPage />
+    if (screen) return <JobScreeningPage key={screen.id} id={screen.id} notFound={<NotFound />} />
+    if (path === '/applications') return <ApplicationsPage notFound={<NotFound />} />
+    if (path === '/admin') return <AdminPage notFound={<NotFound />} />
     return <NotFound />
 }
 

@@ -38,6 +38,7 @@ export function SessionProvider({ children }) {
             isLoggedIn: Boolean(user),
             isCandidate: user?.role === 'candidate',
             isEmployer: user?.role === 'employer',
+            isAdmin: user?.role === 'admin',
             signOut,
         }),
         [user, signOut]

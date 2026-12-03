@@ -60,6 +60,7 @@ export async function api(path, options) {
 // Downloads a file through the authenticated API and hands it to the browser.
 export async function downloadFile(path, filename) {
     const res = await request(path)
+    filename = res.headers.get('Content-Disposition')?.match(/filename="?([^";]+)"?/)?.[1] || filename
     const url = URL.createObjectURL(await res.blob())
     const a = document.createElement('a')
     a.href = url
