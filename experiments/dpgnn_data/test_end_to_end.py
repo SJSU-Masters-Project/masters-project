@@ -213,3 +213,25 @@ class FixturePipelineTests(unittest.TestCase):
                         split["job", row["job_id"]], split["profile", row["profile_id"]]
                     ),
                 )
+
+            # Exported vectors use Agent 3's IDs/embeddings NPZ contract, never labels.
+            import export_embeddings
+
+            features = root / "features"
+            with patch.object(
+                sys,
+                "argv",
+                [
+                    "export_embeddings",
+                    "--dense",
+                    str(cache),
+                    "--pairs",
+                    str(combined / "development_pilot.csv"),
+                    "--output",
+                    str(features),
+                ],
+            ):
+                export_embeddings.main()
+            with np.load(features / "job_minilm.npz", allow_pickle=False) as data:
+                self.assertEqual(set(data.files), {"ids", "embeddings"})
+                self.assertEqual(data["embeddings"].shape, (len(data["ids"]), 384))
