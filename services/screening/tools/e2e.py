@@ -135,7 +135,7 @@ def employer_post(browser, files):
     r.shot("requirements-review", all_views=True)
     save.first.click()
     p.get_by_role("dialog").get_by_role("button", name="Save").click()
-    expect(p.get_by_text("In use now")).to_be_visible(timeout=60_000)
+    expect(p.get_by_text(re.compile(r"^Saved "))).to_be_visible(timeout=60_000)
     r.shot("requirements-saved")
     r.nav("Company")
     p.locator("li", has_text="Failure Analysis Engineer").get_by_role("button", name="Publish").click()
