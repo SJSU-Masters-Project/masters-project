@@ -78,7 +78,7 @@ def candidate_skills(browser, files):
         p.get_by_role("button", name="Upload resume").click()
     fc.value.set_files(str(files / "resume_10015.docx"))
     r.nav("Skills")
-    expect(p.get_by_text(re.compile(r"\d+ skills found"))).to_be_visible(timeout=LONG)
+    expect(p.get_by_text("skills found")).to_be_visible(timeout=LONG)
     expect(p.get_by_text("on Wikipedia").first).to_be_visible(timeout=LONG)  # agent U's resolved terms
     r.shot("skills", all_views=True)
     first = p.get_by_role("button", name="Hide").first

@@ -206,6 +206,28 @@ describe('Explanation', () => {
 })
 
 describe('Profile suggestion', () => {
+    it('asks for the suggestion only once the resume has been read', async () => {
+        state.role = 'candidate'
+        const { default: ProfileSuggestion } = await import('../screeningUi/ProfileSuggestion')
+        state.routes = {
+            'GET /me/profile-suggestion': {
+                state: 'ready',
+                resume_id: 'cv1',
+                suggestion: { personal: { fullName: 'Sam Lee', email: 's@example.com' }, academic: [], career: {} },
+            },
+        }
+        const holder = document.createElement('div')
+        document.body.appendChild(holder)
+        const root = createRoot(holder)
+        await act(async () => root.render(<ProfileSuggestion ready={false} />))
+        expect(calls('GET', '/me/profile-suggestion')).toHaveLength(0)
+        await act(async () => root.render(<ProfileSuggestion ready />))
+        expect(calls('GET', '/me/profile-suggestion')).toHaveLength(1)
+        expect(holder.textContent).toContain('Sam Lee')
+        await act(async () => root.unmount())
+        holder.remove()
+    })
+
     it('merges the ticked fields into the saved profile, with the chosen school status', async () => {
         state.role = 'candidate'
         const { default: ProfileSuggestion } = await import('../screeningUi/ProfileSuggestion')
@@ -228,7 +250,7 @@ describe('Profile suggestion', () => {
             },
             'PATCH /profiles/me': {},
         }
-        const el = await mount(<ProfileSuggestion />)
+        const el = await mount(<ProfileSuggestion ready />)
         await click(el.querySelector('input[type="checkbox"]')) // untick the name
         const boxes = [...el.querySelectorAll('input[type="checkbox"]')]
         await click(boxes[boxes.length - 1]) // tick the school

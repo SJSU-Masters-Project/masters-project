@@ -246,7 +246,7 @@ export default function SkillsPage({ notFound = null }) {
                         <ul className={styles.skills}>{hidden.map(card)}</ul>
                     </details>
                 )}
-                <ProfileSuggestion onSaved={(message) => setToast({ severity: 'success', message })} />
+                <ProfileSuggestion ready={Boolean(data.resolved)} onSaved={(message) => setToast({ severity: 'success', message })} />
                 {data.resolved &&
                     (() => {
                         const terms = [...new Set(data.unlinked.filter((u) => LEFT_OUT.includes(u.outcome)).map((u) => u.span))]

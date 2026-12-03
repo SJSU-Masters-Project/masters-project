@@ -84,13 +84,15 @@ async function merge(picked, statuses) {
     await api('/profiles/me', { method: profile ? 'PATCH' : 'PUT', body })
 }
 
-export default function ProfileSuggestion({ onSaved }) {
+// `ready` turns true once the resume has been read in full; the suggestion is asked for then.
+export default function ProfileSuggestion({ ready, onSaved }) {
     const [data, setData] = useState(null)
     const [ticked, setTicked] = useState({})
     const [statuses, setStatuses] = useState({})
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState(null)
     useEffect(() => {
+        if (!ready) return
         api('/me/profile-suggestion').then(
             (b) => {
                 if (b?.state !== 'ready') return
@@ -100,7 +102,7 @@ export default function ProfileSuggestion({ onSaved }) {
             },
             () => setData(null)
         )
-    }, [])
+    }, [ready])
     if (!data?.length) return null
 
     const picked = data.filter((r) => ticked[r.id])
