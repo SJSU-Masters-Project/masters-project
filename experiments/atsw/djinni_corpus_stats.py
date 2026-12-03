@@ -32,6 +32,50 @@ STOP = frozenset(
     ).split()
 )
 SHORT = frozenset({"c", "r"})
+# Curated Stage-U tech concepts genuinely absent from ESCO v1.2.1 (never overrides ESCO).
+OOV_TECH_LEXICON: dict[str, tuple[str, ...]] = {
+    "oov:pytorch": ("pytorch",),
+    "oov:tensorflow": ("tensorflow",),
+    "oov:keras": ("keras",),
+    "oov:scikit_learn": ("scikit-learn", "sklearn"),
+    "oov:react": ("react", "reactjs", "react.js"),
+    "oov:vue": ("vue", "vuejs", "vue.js"),
+    "oov:angular": ("angular", "angularjs"),
+    "oov:nextjs": ("next.js", "nextjs"),
+    "oov:nodejs": ("node.js", "nodejs"),
+    "oov:fastapi": ("fastapi",),
+    "oov:django": ("django",),
+    "oov:flask": ("flask",),
+    "oov:docker": ("docker",),
+    "oov:kubernetes": ("kubernetes", "k8s"),
+    "oov:terraform": ("terraform",),
+    "oov:ansible": ("ansible",),
+    "oov:aws": ("aws", "amazon web services"),
+    "oov:gcp": ("gcp", "google cloud platform", "google cloud"),
+    "oov:azure": ("azure", "microsoft azure"),
+    "oov:graphql": ("graphql",),
+    "oov:kafka": ("kafka", "apache kafka"),
+    "oov:rabbitmq": ("rabbitmq",),
+    "oov:airflow": ("airflow", "apache airflow"),
+    "oov:dbt": ("dbt",),
+    "oov:spark": ("apache spark", "pyspark"),
+    "oov:redis": ("redis",),
+    "oov:mongodb": ("mongodb",),
+    "oov:elasticsearch": ("elasticsearch",),
+    "oov:linux": ("linux",),
+    "oov:spring_boot": ("spring boot",),
+    "oov:dotnet": (".net", "dotnet", "asp.net"),
+    "oov:golang": ("golang",),
+    "oov:rust": ("rust",),
+    "oov:kotlin": ("kotlin",),
+    "oov:swift": ("swift",),
+    "oov:flutter": ("flutter",),
+    "oov:react_native": ("react native",),
+    "oov:jenkins": ("jenkins",),
+    "oov:gitlab": ("gitlab",),
+    "oov:prometheus": ("prometheus",),
+    "oov:grafana": ("grafana",),
+}
 TECH_CONTEXT = re.compile(
     r"\b(?:programming|language|developer|development|software|coding|engineer|code|"
     r"statistics|statistical|data science)\b",
@@ -80,10 +124,12 @@ def load_skills(path):
         return [json.loads(line) for line in f if line.strip()]
 
 
-def aliases(skills):
+def aliases(skills, *, include_oov_lexicon: bool = False):
     """Resolve only unambiguous exact ESCO surfaces; exact preferred label wins.
 
     Ambiguous aliases are excluded instead of assigning multiple unrelated skills.
+    When ``include_oov_lexicon=True``, curated Stage-U software terms that have no exact ESCO
+    surface are added under ``oov:<slug>`` identifiers without overriding any ESCO concept.
     """
     choices = defaultdict(set)
     preferred = defaultdict(set)
@@ -107,6 +153,12 @@ def aliases(skills):
             resolved[label] = next(iter(uris))
         else:
             ambiguous += 1
+    if include_oov_lexicon:
+        for oov_uri, forms in sorted(OOV_TECH_LEXICON.items()):
+            for form in forms:
+                key = clean(form).strip()
+                if key and key not in resolved and key not in choices:
+                    resolved[key] = oov_uri
     return resolved, ambiguous
 
 
@@ -385,6 +437,11 @@ def main():
     parser.add_argument("--exclude-job-ids", type=Path)
     parser.add_argument("--allowed-job-ids", type=Path)
     parser.add_argument("--max-jobs", type=int)
+    parser.add_argument(
+        "--include-oov-lexicon",
+        action="store_true",
+        help="Include curated Stage-U software tech terms absent from ESCO v1.2.1",
+    )
     args = parser.parse_args()
     if args.max_jobs is not None and args.max_jobs <= 0:
         parser.error("--max-jobs must be positive")
@@ -401,7 +458,7 @@ def main():
     if allowed is not None and not allowed:
         raise ValueError("allowed job IDs are empty")
     skills = load_skills(args.skills)
-    surface, ambiguous = aliases(skills)
+    surface, ambiguous = aliases(skills, include_oov_lexicon=args.include_oov_lexicon)
     matcher = PhraseMatcher(surface)
     stats = collect(args.jobs, matcher, excludes, allowed, args.max_jobs, known)
     stats["provenance"] = {
@@ -413,6 +470,7 @@ def main():
         "allowed_ids_sha256": sha256(args.allowed_job_ids) if args.allowed_job_ids else None,
         "excludes_test_and_historical": bool(args.split_manifest),
         "allowlist_supplied": allowed is not None,
+        "include_oov_lexicon": bool(args.include_oov_lexicon),
         "alias_count": len(surface),
         "ambiguous_aliases_excluded": ambiguous,
         "rule": (

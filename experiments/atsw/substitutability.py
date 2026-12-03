@@ -31,7 +31,8 @@ def row_l2(matrix):
 
 
 def role_matrix(skills, occupations, stats):
-    uris = sorted({row["uri"] for row in skills})
+    extra_uris = {uri for uri in stats.get("counts_by_uri", {}) if str(uri).startswith("oov:")}
+    uris = sorted({row["uri"] for row in skills} | extra_uris)
     index = {uri: i for i, uri in enumerate(uris)}
     occupation_ids = sorted({row["uri"] for row in occupations})
     occ_index = {uri: i for i, uri in enumerate(occupation_ids)}
@@ -128,6 +129,7 @@ class SubstitutabilityIndex:
         alt_weight=0.5,
         mlm_provider=None,
         mlm_weight=0.0,
+        balanced_second_order=False,
         metadata=None,
     ):
         self.uris = list(uris)
@@ -169,6 +171,7 @@ class SubstitutabilityIndex:
         self.alt_weight = float(alt_weight)
         self.mlm_provider = mlm_provider
         self.mlm_weight = float(mlm_weight)
+        self.balanced_second_order = bool(balanced_second_order)
         self.metadata = metadata or {}
         if self.mlm_weight and mlm_provider is None:
             raise ValueError("MLM provider required when MLM weight is nonzero")
@@ -194,7 +197,10 @@ class SubstitutabilityIndex:
             if s_c != s_r
             else 0.0
         )
-        dist = inc * (1 - eta * comp)
+        base_second = (
+            math.sqrt(max(0.0, inc) * max(0.0, sym)) if self.balanced_second_order else inc
+        )
+        dist = base_second * (1 - eta * comp)
         alt = (n_or + self.lambda_0) / (n_or + n_and + 2 * self.lambda_0)
         combined = (
             (1 - self.alt_weight) * dist + self.alt_weight * alt if n_or >= self.min_or else dist
@@ -218,12 +224,12 @@ class SubstitutabilityIndex:
         }
 
     def top_substitutes(
-        self, uri: str, k: int = 5, *, min_score: float = 0.55
+        self, uri: str, k: int = 5, *, min_score: float = 0.55, min_corpus_count: int = 0
     ) -> list[tuple[str, float]]:
         if uri not in self.lookup:
             raise KeyError("unknown ESCO skill URI")
-        if k < 0 or not 0 <= min_score <= 1:
-            raise ValueError("invalid threshold or k")
+        if k < 0 or not 0 <= min_score <= 1 or min_corpus_count < 0:
+            raise ValueError("invalid threshold, k, or min_corpus_count")
         q = self.matrix.getrow(self.lookup[uri])
         possible = set((self.matrix @ q.T).nonzero()[0].tolist())
         for (a, b), (n_or, _) in self.pairs.items():
@@ -240,6 +246,8 @@ class SubstitutabilityIndex:
         for i in possible:
             candidate = self.uris[i]
             if candidate == uri:
+                continue
+            if min_corpus_count and self.counts.get(candidate, 0) < min_corpus_count:
                 continue
             value = self.score_pair(candidate, uri)["s_sub"]
             if value >= min_score:
@@ -280,7 +288,16 @@ class SubstitutabilityIndex:
         )
 
     @classmethod
-    def load(cls, out_dir, *, mlm_provider=None, min_or=None, alt_weight=None, lambda_0=None):
+    def load(
+        cls,
+        out_dir,
+        *,
+        mlm_provider=None,
+        min_or=None,
+        alt_weight=None,
+        lambda_0=None,
+        balanced_second_order=False,
+    ):
         out = Path(out_dir)
         info = json.loads((out / "index.json").read_text())
         uris = info["uris"]
@@ -307,6 +324,7 @@ class SubstitutabilityIndex:
             alt_weight=info["alt_weight"] if alt_weight is None else alt_weight,
             mlm_weight=info["mlm_weight"],
             mlm_provider=mlm_provider,
+            balanced_second_order=balanced_second_order,
             metadata=info["metadata"],
         )
 
@@ -351,7 +369,8 @@ def main():
     idx.metadata["occupations_sha256"] = sha256(args.occupations)
     idx.metadata["corpus_stats_sha256"] = sha256(args.stats)
     idx.save(args.output)
-    surface, _ = aliases(skills)
+    include_oov = bool(stats.get("provenance", {}).get("include_oov_lexicon", False))
+    surface, _ = aliases(skills, include_oov_lexicon=include_oov)
     pairs = [
         ("substitute", "PostgreSQL", "MySQL"),
         ("substitute", "PyTorch", "TensorFlow"),
@@ -375,16 +394,20 @@ def main():
             "candidate_uri": u,
             "requirement_uri": v,
             "status": "available" if u and v else "unresolved_esco_surface",
-            "candidate_esco_label": preferred.get(u),
-            "requirement_esco_label": preferred.get(v),
+            "candidate_esco_label": preferred.get(u, u),
+            "requirement_esco_label": preferred.get(v, v),
         }
         if u and v:
-            if preferred[u].casefold() != a.casefold() or preferred[v].casefold() != b.casefold():
+            if (u in preferred and preferred[u].casefold() != a.casefold()) or (
+                v in preferred and preferred[v].casefold() != b.casefold()
+            ):
                 entry["status"] = "esco_alias_proxy"
                 entry["mapping_note"] = (
                     "One or both exact aliases map to a different ESCO preferred concept; "
                     "this is a proxy, not verification of the named technologies."
                 )
+            elif str(u).startswith("oov:") or str(v).startswith("oov:"):
+                entry["status"] = "stage_u_oov_lexicon"
             entry["scores"] = idx.score_pair(u, v)
             entry["scores_reverse"] = idx.score_pair(v, u)
         results.append(entry)

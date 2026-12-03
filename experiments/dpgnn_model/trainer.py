@@ -60,6 +60,30 @@ def set_deterministic(seed: int) -> None:
     torch.use_deterministic_algorithms(True)
 
 
+def _lookup_pair_features(
+    pairs: list[tuple[str, str]],
+    pair_features_by_pair: dict[tuple[str, str], torch.Tensor | list[float]] | None,
+    dim: int,
+    device: torch.device,
+) -> torch.Tensor | None:
+    """Build a row-aligned ``(len(pairs), dim)`` tensor for ``(job_id, profile_id)`` pairs."""
+    if not dim or pair_features_by_pair is None:
+        return None
+    rows: list[torch.Tensor] = []
+    zero = torch.zeros((dim,), dtype=torch.float32)
+    for key in pairs:
+        raw = pair_features_by_pair.get(key)
+        if raw is None:
+            rows.append(zero)
+        elif isinstance(raw, torch.Tensor):
+            rows.append(raw.detach().to(dtype=torch.float32).reshape(dim))
+        else:
+            rows.append(torch.tensor(raw, dtype=torch.float32).reshape(dim))
+    if not rows:
+        return torch.zeros((0, dim), dtype=torch.float32, device=device)
+    return torch.stack(rows, dim=0).to(device)
+
+
 def _score_pairs_with_model(
     model: DPGNNModel | TwoHeadTextComparator,
     graph: DualPerspectiveGraph,
@@ -73,6 +97,7 @@ def _score_pairs_with_model(
     checkpoint_id: str,
     split: str,
     device: torch.device,
+    pair_features_by_pair: dict[tuple[str, str], torch.Tensor | list[float]] | None = None,
 ) -> list[ModelScoreRecord]:
     """Score arbitrary (job_id, profile_id) pairs cleanly for train-seen and unseen entities."""
     if not pairs:
@@ -106,8 +131,18 @@ def _score_pairs_with_model(
         p_t = torch.tensor([p_idx[pid] for _, pid in pairs], dtype=torch.long, device=device)
         j_t = torch.tensor([j_idx[jid] for jid, _ in pairs], dtype=torch.long, device=device)
 
-        r_scores = model.score_candidate_to_job(c_a[p_t], j_p[j_t]).cpu().tolist()
-        s_scores = model.score_employer_to_candidate(j_a[j_t], c_p[p_t]).cpu().tolist()
+        pf = _lookup_pair_features(
+            pairs, pair_features_by_pair, model.config.pair_feature_dim, device
+        )
+        if pf is not None:
+            r_t, s_t, _ = model.score_pairs(
+                c_a[p_t], c_p[p_t], j_a[j_t], j_p[j_t], pair_features=pf
+            )
+            r_scores = r_t.cpu().tolist()
+            s_scores = s_t.cpu().tolist()
+        else:
+            r_scores = model.score_candidate_to_job(c_a[p_t], j_p[j_t]).cpu().tolist()
+            s_scores = model.score_employer_to_candidate(j_a[j_t], c_p[p_t]).cpu().tolist()
 
     return [
         ModelScoreRecord(
@@ -147,9 +182,7 @@ def verify_graph_sensitivity(
         if deg > 0
     ]
     connected_j = [
-        graph.job_to_idx[jid]
-        for jid, deg in graph.job_interaction_degree.items()
-        if deg > 0
+        graph.job_to_idx[jid] for jid, deg in graph.job_interaction_degree.items() if deg > 0
     ]
     isolate_c = [
         graph.candidate_to_idx[cid]
@@ -200,16 +233,19 @@ def _compute_training_step_loss(
     config: DPGNNConfig,
     rng: random.Random,
     max_neg_per_positive: int,
+    pair_features_by_pair: dict[tuple[str, str], torch.Tensor | list[float]] | None = None,
 ) -> tuple[torch.Tensor, dict]:
     """Compute one epoch's objective according to `config.objective_variant`."""
     device = train_cand_text.device
     c_a, c_p, j_a, j_p = model.propagate(graph, train_cand_text, train_job_text)
+    use_pf = bool(config.pair_feature_dim and pair_features_by_pair is not None)
 
     quad_loss = torch.tensor(0.0, device=device)
     dir_loss = torch.tensor(0.0, device=device)
     dir_c_loss = torch.tensor(0.0, device=device)
     dir_e_loss = torch.tensor(0.0, device=device)
     ssl_loss = torch.tensor(0.0, device=device)
+    pair_l2_loss = torch.tensor(0.0, device=device)
 
     n_quads = 0
     n_cand_pairs = 0
@@ -240,18 +276,47 @@ def _compute_training_step_loss(
                 device=device,
             )
 
-            y_pos = model.score_mutual(
-                model.score_candidate_to_job(c_a[ci], j_p[jk]),
-                model.score_employer_to_candidate(j_a[jk], c_p[ci]),
-            )
-            y_ik_neg = model.score_mutual(
-                model.score_candidate_to_job(c_a[ci], j_p[jk_neg]),
-                model.score_employer_to_candidate(j_a[jk_neg], c_p[ci]),
-            )
-            y_i_neg_k = model.score_mutual(
-                model.score_candidate_to_job(c_a[ci_neg], j_p[jk]),
-                model.score_employer_to_candidate(j_a[jk], c_p[ci_neg]),
-            )
+            if use_pf:
+                pf_pos = _lookup_pair_features(
+                    [(q.job_pos_id, q.cand_pos_id) for q in quads],
+                    pair_features_by_pair,
+                    config.pair_feature_dim,
+                    device,
+                )
+                pf_ik_neg = _lookup_pair_features(
+                    [(q.job_neg_id, q.cand_pos_id) for q in quads],
+                    pair_features_by_pair,
+                    config.pair_feature_dim,
+                    device,
+                )
+                pf_i_neg_k = _lookup_pair_features(
+                    [(q.job_pos_id, q.cand_neg_id) for q in quads],
+                    pair_features_by_pair,
+                    config.pair_feature_dim,
+                    device,
+                )
+                _, _, y_pos = model.score_pairs(
+                    c_a[ci], c_p[ci], j_a[jk], j_p[jk], pair_features=pf_pos
+                )
+                _, _, y_ik_neg = model.score_pairs(
+                    c_a[ci], c_p[ci], j_a[jk_neg], j_p[jk_neg], pair_features=pf_ik_neg
+                )
+                _, _, y_i_neg_k = model.score_pairs(
+                    c_a[ci_neg], c_p[ci_neg], j_a[jk], j_p[jk], pair_features=pf_i_neg_k
+                )
+            else:
+                y_pos = model.score_mutual(
+                    model.score_candidate_to_job(c_a[ci], j_p[jk]),
+                    model.score_employer_to_candidate(j_a[jk], c_p[ci]),
+                )
+                y_ik_neg = model.score_mutual(
+                    model.score_candidate_to_job(c_a[ci], j_p[jk_neg]),
+                    model.score_employer_to_candidate(j_a[jk_neg], c_p[ci]),
+                )
+                y_i_neg_k = model.score_mutual(
+                    model.score_candidate_to_job(c_a[ci_neg], j_p[jk]),
+                    model.score_employer_to_candidate(j_a[jk], c_p[ci_neg]),
+                )
             quad_loss = quadruple_ranking_loss(y_pos, y_ik_neg, y_i_neg_k)
 
     if config.objective_variant in ("directional_bpr_v1", "hybrid_quadruple_directional_ssl"):
@@ -277,8 +342,28 @@ def _compute_training_step_loss(
                 dtype=torch.long,
                 device=device,
             )
-            c_pos_s = model.score_candidate_to_job(c_a[cq], j_p[jp_pos])
-            c_neg_s = model.score_candidate_to_job(c_a[cq], j_p[jp_neg])
+            if use_pf:
+                pf_c_pos = _lookup_pair_features(
+                    [(s.pos_target_id, s.query_id) for s in cand_samples],
+                    pair_features_by_pair,
+                    config.pair_feature_dim,
+                    device,
+                )
+                pf_c_neg = _lookup_pair_features(
+                    [(s.neg_target_id, s.query_id) for s in cand_samples],
+                    pair_features_by_pair,
+                    config.pair_feature_dim,
+                    device,
+                )
+                c_pos_s, _, _ = model.score_pairs(
+                    c_a[cq], c_p[cq], j_a[jp_pos], j_p[jp_pos], pair_features=pf_c_pos
+                )
+                c_neg_s, _, _ = model.score_pairs(
+                    c_a[cq], c_p[cq], j_a[jp_neg], j_p[jp_neg], pair_features=pf_c_neg
+                )
+            else:
+                c_pos_s = model.score_candidate_to_job(c_a[cq], j_p[jp_pos])
+                c_neg_s = model.score_candidate_to_job(c_a[cq], j_p[jp_neg])
         else:
             c_pos_s = torch.zeros((0,), device=device)
             c_neg_s = torch.zeros((0,), device=device)
@@ -299,8 +384,28 @@ def _compute_training_step_loss(
                 dtype=torch.long,
                 device=device,
             )
-            e_pos_s = model.score_employer_to_candidate(j_a[jq], c_p[cp_pos])
-            e_neg_s = model.score_employer_to_candidate(j_a[jq], c_p[cp_neg])
+            if use_pf:
+                pf_e_pos = _lookup_pair_features(
+                    [(s.query_id, s.pos_target_id) for s in emp_samples],
+                    pair_features_by_pair,
+                    config.pair_feature_dim,
+                    device,
+                )
+                pf_e_neg = _lookup_pair_features(
+                    [(s.query_id, s.neg_target_id) for s in emp_samples],
+                    pair_features_by_pair,
+                    config.pair_feature_dim,
+                    device,
+                )
+                _, e_pos_s, _ = model.score_pairs(
+                    c_a[cp_pos], c_p[cp_pos], j_a[jq], j_p[jq], pair_features=pf_e_pos
+                )
+                _, e_neg_s, _ = model.score_pairs(
+                    c_a[cp_neg], c_p[cp_neg], j_a[jq], j_p[jq], pair_features=pf_e_neg
+                )
+            else:
+                e_pos_s = model.score_employer_to_candidate(j_a[jq], c_p[cp_pos])
+                e_neg_s = model.score_employer_to_candidate(j_a[jq], c_p[cp_neg])
         else:
             e_pos_s = torch.zeros((0,), device=device)
             e_neg_s = torch.zeros((0,), device=device)
@@ -310,14 +415,16 @@ def _compute_training_step_loss(
         )
 
     if config.use_ssl and not config.merge_active_passive:
-        ssl_loss, _, _ = dual_perspective_contrastive_loss(
-            c_a, c_p, j_a, j_p, tau=config.tau
-        )
+        ssl_loss, _, _ = dual_perspective_contrastive_loss(c_a, c_p, j_a, j_p, tau=config.tau)
+
+    if config.pair_feature_dim:
+        pair_l2_loss = model.pair_feature_l2_penalty().to(device)
 
     total_loss = (
         quad_loss
         + config.directional_loss_weight * dir_loss
         + (config.lambda_ssl * ssl_loss if config.use_ssl else 0.0)
+        + pair_l2_loss
     )
     stats = {
         "total_loss": float(total_loss.item()),
@@ -326,6 +433,7 @@ def _compute_training_step_loss(
         "directional_cand_loss": float(dir_c_loss.item()),
         "directional_emp_loss": float(dir_e_loss.item()),
         "ssl_loss": float(ssl_loss.item()),
+        "pair_feature_l2_loss": float(pair_l2_loss.item()),
         "n_quadruples": n_quads,
         "n_cand_pairs": n_cand_pairs,
         "n_emp_pairs": n_emp_pairs,
@@ -351,6 +459,7 @@ def train_and_evaluate(
     end_to_end_cand_pairs: list[tuple[str, str]] | None = None,
     data_hashes: dict[str, str] | None = None,
     is_synthetic_fixture: bool = False,
+    pair_features_by_pair: dict[tuple[str, str], torch.Tensor | list[float]] | None = None,
 ) -> dict:
     """Train DPGNN or TwoHeadTextComparator with strict split guards, early stopping, and eval."""
     out_dir = Path(out_dir)
@@ -437,6 +546,7 @@ def train_and_evaluate(
             model_config,
             rng,
             train_config.max_neg_per_positive,
+            pair_features_by_pair=pair_features_by_pair,
         )
         if loss.requires_grad:
             loss.backward()
@@ -455,6 +565,7 @@ def train_and_evaluate(
             checkpoint_id=ckpt_tag,
             split="validation",
             device=device,
+            pair_features_by_pair=pair_features_by_pair,
         )
         v_emp = evaluate_direction(
             direction="employer_to_candidate",
@@ -551,6 +662,7 @@ def train_and_evaluate(
         checkpoint_id=ckpt_tag,
         split=eval_split,
         device=device,
+        pair_features_by_pair=pair_features_by_pair,
     )
     scores_path = write_model_scores(out_dir / f"{ckpt_tag}_scores.csv", rerank_scores)
 
@@ -593,6 +705,7 @@ def train_and_evaluate(
             checkpoint_id=ckpt_tag,
             split=eval_split,
             device=device,
+            pair_features_by_pair=pair_features_by_pair,
         )
         emp_results.append(
             evaluate_direction(
@@ -620,6 +733,7 @@ def train_and_evaluate(
             checkpoint_id=ckpt_tag,
             split=eval_split,
             device=device,
+            pair_features_by_pair=pair_features_by_pair,
         )
         cand_results.append(
             evaluate_direction(
@@ -679,6 +793,7 @@ def score_from_checkpoint(
     pairs: Iterable[tuple[str, str]],
     *,
     split: str,
+    pair_features_by_pair: dict[tuple[str, str], torch.Tensor | list[float]] | None = None,
 ) -> list[ModelScoreRecord]:
     """Reload a saved checkpoint and score `(job_id, profile_id)` pairs deterministically."""
     payload = torch.load(ckpt_path, map_location="cpu", weights_only=True)
@@ -707,4 +822,5 @@ def score_from_checkpoint(
         checkpoint_id=payload["checkpoint_id"],
         split=split,
         device=device,
+        pair_features_by_pair=pair_features_by_pair,
     )

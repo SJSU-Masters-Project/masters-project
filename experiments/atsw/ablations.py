@@ -557,6 +557,18 @@ def run_ablations(
     }
 
 
+def load_hybrid_taxonomy(esco_dir: str, counts_json: str, alpha_corpus: str = "0.5"):
+    """Factory for CLI: loads ESCO v1.2.1 DAG with Djinni corpus-propagated Hybrid IC."""
+    from experiments.atsw.taxonomy import EscoTaxonomyGraph
+
+    counts = json.loads(Path(counts_json).read_text(encoding="utf-8"))
+    return EscoTaxonomyGraph.from_esco_dir(
+        Path(esco_dir),
+        djinni_counts=counts,
+        alpha_corpus=float(alpha_corpus),
+    )
+
+
 def _load_factory(spec: str, args: Sequence[str] = ()):
     """``package.module:attr`` or ``package.module:Class.method``, called with ``args``."""
     module, _, attr = spec.partition(":")
@@ -578,6 +590,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--taxonomy-arg", action="append", default=[], help="factory argument")
     ap.add_argument("--substitutability-arg", action="append", default=[], help="factory argument")
     ap.add_argument("--splits", nargs="+", default=["train", "validation"])
+    ap.add_argument("--tau-sub", type=float, default=0.30, help="substitutability threshold")
     ap.add_argument("--seed", type=int, default=295)
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
@@ -593,8 +606,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"NOT RUN: provider unavailable: {exc}", file=sys.stderr)
         return 2
     examples, excluded = load_examples(args.labels, args.pairs, splits=tuple(args.splits))
+    cfg = ATSWConfig(tau_sub=args.tau_sub)
     try:
-        report = run_ablations(examples, taxonomy, subst, similarity=similarity, seed=args.seed)
+        report = run_ablations(
+            examples, taxonomy, subst, config=cfg, similarity=similarity, seed=args.seed
+        )
     except ValueError as exc:
         print(
             f"NOT RUN: {exc} (usable pairs: {len(examples)}, excluded: {excluded})", file=sys.stderr
