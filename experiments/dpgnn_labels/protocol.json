@@ -1,7 +1,7 @@
 {
   "version": "pilot_protocol.v1",
-  "status": "proposed_pending_user_confirmation",
-  "note": "Acceptable error and abstention rates must be agreed BEFORE any pilot answers are seen. These values are proposals declared before any real pilot answer exists. Confirm or change them, then freeze; the checks in review.acceptance_check read this file.",
+  "status": "frozen",
+  "note": "Thresholds were declared before any pilot answer existed and were frozen by the user on 2026-12-02. Do not edit after pilot answers are seen; a change needs a new protocol version.",
   "thresholds": {
     "min_binary_overlap_items": 30,
     "human_human_kappa_min": 0.6,
@@ -34,5 +34,10 @@
     "Labels are judged text-based preferences, not observed behaviour",
     "The pilot is stratified, so its class balance and abstention rates are not corpus prevalence",
     "Cue-based coverage rates have unmeasured precision"
-  ]
+  ],
+  "frozen": {
+    "date": "2026-12-02",
+    "decided_by": "user confirmed in chat (thresholds only, unchanged from the proposal)",
+    "scope": "thresholds and aggregation rules in this file; the transfer-evidence rule in the employer rubric was NOT separately confirmed"
+  }
 }

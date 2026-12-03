@@ -135,7 +135,7 @@ def test_panel_vs_human_table_reports_coverage_abstention_balance_and_groups():
 
 
 def test_acceptance_uses_the_predeclared_protocol_and_flags_small_samples():
-    assert PROTOCOL["status"] == "proposed_pending_user_confirmation"
+    assert PROTOCOL["status"] == "frozen" and PROTOCOL["frozen"]["date"] == "2026-12-02"
     tiny = R.panel_vs_human({"a": 1}, {"a": 1})
     assert R.acceptance_check(tiny, PROTOCOL, S.EMPLOYER)["status"] == "inconclusive_sample_too_small"
     panel = {i: i % 2 for i in range(40)}
