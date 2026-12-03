@@ -58,20 +58,33 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--dense", type=Path, required=True)
     p.add_argument("--queries", type=Path, required=True)
+    p.add_argument("--split-manifest", type=Path, required=True)
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--top-k", type=int, default=10)
     a = p.parse_args()
     meta, vectors, ids, positions = load_cache(a.dense)
     with a.queries.open(newline="", encoding="utf-8") as f:
         queries = list(csv.DictReader(f))
+    with a.split_manifest.open(newline="", encoding="utf-8") as f:
+        manifest = list(csv.DictReader(f))
+    splits = {(row["side"], row["entity_id"]): row["split"] for row in manifest}
+    if len(splits) != len(manifest):
+        raise ValueError("duplicate split manifest ID")
+    for side in ("job", "profile"):
+        if set(ids[side]) != {ident for doc_side, ident in splits if doc_side == side}:
+            raise ValueError("dense cache does not match the split manifest")
     runs = []
     times = []
     for q in queries:
+        if q["direction"] not in {"candidate_to_job", "employer_to_candidate"}:
+            raise ValueError("unknown retrieval direction")
         source, target = (
             ("profile", "job")
             if q["direction"] == "candidate_to_job"
             else ("job", "profile")
         )
+        if splits.get((source, q["query_id"])) != q["split"]:
+            raise ValueError("query split does not match the frozen manifest")
         start = time.monotonic()
         hits = rank_dense(
             vectors[target],
@@ -110,6 +123,7 @@ def main():
         "max_query_seconds": round(max(times), 4) if times else None,
         "runs_sha256": digest(path),
         "query_manifest_sha256": digest(a.queries),
+        "split_sha256": digest(a.split_manifest),
         "dense_identity": meta["identity"],
         "index_counts": meta["counts"],
     }

@@ -172,6 +172,8 @@ class FixturePipelineTests(unittest.TestCase):
                     str(cache),
                     "--queries",
                     str(out / "query_manifest.csv"),
+                    "--split-manifest",
+                    str(out / "split_manifest.csv"),
                     "--output",
                     str(cache),
                     "--top-k",
@@ -179,6 +181,33 @@ class FixturePipelineTests(unittest.TestCase):
                 ],
             ):
                 dense_rank.main()
+            with (out / "query_manifest.csv").open() as f:
+                bad_queries = list(csv.DictReader(f))
+            bad_queries[0]["split"] = "historical"
+            bad_query_file = root / "bad_query.csv"
+            pipeline.write_csv(
+                bad_query_file, ["direction", "query_id", "split"], bad_queries
+            )
+            with (
+                patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "dense_rank",
+                        "--dense",
+                        str(cache),
+                        "--queries",
+                        str(bad_query_file),
+                        "--split-manifest",
+                        str(out / "split_manifest.csv"),
+                        "--output",
+                        str(root / "should_not_write"),
+                    ],
+                ),
+                self.assertRaises(ValueError),
+            ):
+                dense_rank.main()
+            self.assertFalse((root / "should_not_write").exists())
             combined = root / "combined"
             combined.mkdir()
             (combined / "index.sqlite").symlink_to(out / "index.sqlite")

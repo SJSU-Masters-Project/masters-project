@@ -567,6 +567,7 @@ def run_retrieval(args):
         if (
             dense_metadata["runs_sha256"] != digest(args.dense_runs)
             or dense_metadata["dense_identity"] != dense[0]["identity"]
+            or dense_metadata.get("split_sha256") != digest(root / "split_manifest.csv")
         ):
             raise ValueError("dense retrieval metadata or runs hash mismatch")
         expected_queries = {
