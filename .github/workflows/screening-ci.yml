@@ -20,8 +20,18 @@ jobs:
           GLIBC_TUNABLES: glibc.pthread.rseq=1
         ports:
           - 27017:27017
+      auth-mongo:
+        # access control on, for the database-user privilege tests; a throwaway CI-only account
+        image: mongo:8.0
+        env:
+          GLIBC_TUNABLES: glibc.pthread.rseq=1
+          MONGO_INITDB_ROOT_USERNAME: root
+          MONGO_INITDB_ROOT_PASSWORD: ci-only-root
+        ports:
+          - 27018:27017
     env:
       MONGODB_URI: mongodb://localhost:27017/?directConnection=true
+      AUTH_MONGODB_URI: mongodb://root:ci-only-root@localhost:27018/?directConnection=true
     defaults:
       run:
         working-directory: services/screening

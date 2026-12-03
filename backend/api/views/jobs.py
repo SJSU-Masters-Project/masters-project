@@ -186,6 +186,11 @@ class JobCloseView(APIView):
                 "Only an open job can be closed.",
                 {"status": doc["status"]},
             )
+        if settings.SCREENING_ENABLED:  # decision records are kept 4 years after the job closes
+            expires = updated["closed_at"].replace(year=updated["closed_at"].year + 4)
+            get_database().match_evaluations.update_many(
+                {"job_id": updated["_id"]}, {"$set": {"expires_at": expires}}
+            )
         emit_event("job.closed", "job", updated["_id"], {"company_id": str(updated["company_id"])})
         return Response(to_job_api(updated))
 

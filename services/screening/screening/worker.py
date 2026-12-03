@@ -148,11 +148,23 @@ class Worker:
         log.error("version %s is not active (active: %s); leasing nothing", self.version, active)
         return False
 
+    def nightly(self):
+        """Once a day: retention clean-up and yesterday's drift signals."""
+        from datetime import UTC, datetime, timedelta
+
+        from screening import drift, retention
+        removed = retention.nightly(self.db)
+        breaches = drift.record_day(self.db, (datetime.now(UTC) - timedelta(days=1)).date())
+        log.info("nightly clean-up %s; drift breaches %s", removed, breaches)
+
     def run(self):
         threading.Thread(target=self._renew_loop, daemon=True).start()
         threading.Thread(target=self._watchdog_loop, daemon=True).start()
-        last_sweep = 0.0
+        last_sweep = last_night = 0.0
         while not self.stopping.is_set():
+            if time.monotonic() - last_night >= 24 * 3600:
+                self.nightly()
+                last_night = time.monotonic()
             if time.monotonic() - last_sweep >= SWEEP_SECONDS:
                 counts = q.sweep(self.db)
                 metrics.queue_state(self.db)
@@ -214,6 +226,8 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     db = database()
     q.ensure_indexes(db)
+    from screening import retention
+    retention.ensure_indexes(db)
     version_id = os.environ.get("SCREENING_VERSION", "v1-off")
     versions.activate_on_start(db, version_id)
     record = db.pipeline_versions.find_one({"version": version_id}) or versions.load(version_id)
