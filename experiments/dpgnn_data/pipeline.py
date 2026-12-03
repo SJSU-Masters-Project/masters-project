@@ -145,7 +145,7 @@ def text_tokens(text, limit=18):
     return sorted(words, key=lambda s: (-len(s), s))[:limit]
 
 
-def history_from_inputs(label_dir, bundle):
+def history_from_inputs(label_dir, bundle, *, allow_missing=False):
     historic = {"job": set(), "profile": set()}
     sources = []
 
@@ -153,14 +153,33 @@ def history_from_inputs(label_dir, bundle):
         if value:
             historic[side].add(str(value))
 
+    def missing(path):
+        if not allow_missing:
+            raise FileNotFoundError(f"required historical input missing: {path}")
+        sources.append({"path": str(path), "status": "missing"})
+
     def csv_pairs(path):
         if not path.exists():
+            missing(path)
             return
         before = {k: len(v) for k, v in historic.items()}
         with path.open(newline="", encoding="utf-8") as f:
-            for row in csv.DictReader(f):
-                add("job", row.get("job_id"))
-                add("profile", row.get("profile_id") or row.get("cv_id"))
+            reader = csv.DictReader(f)
+            if (
+                not reader.fieldnames
+                or "job_id" not in reader.fieldnames
+                or not ({"profile_id", "cv_id"} & set(reader.fieldnames))
+            ):
+                raise ValueError(f"historical pair schema missing endpoint IDs: {path}")
+            for row in reader:
+                job_id, profile_id = (
+                    row.get("job_id"),
+                    row.get("profile_id") or row.get("cv_id"),
+                )
+                if not job_id or not profile_id:
+                    raise ValueError(f"historical pair missing an endpoint ID: {path}")
+                add("job", job_id)
+                add("profile", profile_id)
         sources.append(
             {
                 "path": str(path),
@@ -179,12 +198,15 @@ def history_from_inputs(label_dir, bundle):
     ]:
         path = label_dir / "docs" / name
         if not path.exists():
+            missing(path)
             continue
         before = len(historic[side])
         with path.open(encoding="utf-8") as f:
             for line in f:
                 row = json.loads(line)
-                add(side, row.get("id"))
+                if not row.get("id"):
+                    raise ValueError(f"historical document missing its ID: {path}")
+                add(side, row["id"])
         sources.append(
             {
                 "path": str(path),
@@ -204,6 +226,7 @@ def history_from_inputs(label_dir, bundle):
     ):
         path = bundle / "outputs/runs" / name / "pairs.parquet"
         if not path.exists():
+            missing(path)
             continue
         before = {k: len(v) for k, v in historic.items()}
         for batch in pq.ParquetFile(path).iter_batches(
@@ -259,7 +282,11 @@ def build(args):
         expected = lock["jobs" if side == "job" else "profiles"]["sha256"]
         if digest(source) != expected:
             raise ValueError(f"{side} source digest mismatch")
-    historical, history_sources = history_from_inputs(args.labels_dir, args.bundle)
+    historical, history_sources = history_from_inputs(
+        args.labels_dir,
+        args.bundle,
+        allow_missing=getattr(args, "allow_missing_history", False),
+    )
     conn = init_db(root / "index.sqlite")
     counts = {}
     started = time.monotonic()
@@ -853,6 +880,11 @@ def main():
     p.add_argument("--query-id")
     p.add_argument("--dense-runs", type=Path)
     p.add_argument("--dense-cache", type=Path)
+    p.add_argument(
+        "--allow-missing-history",
+        action="store_true",
+        help="Synthetic fixtures only; records missing historical inputs in metadata",
+    )
     a = p.parse_args()
     if a.command == "query" and (not a.direction or not a.query_id):
         p.error("query requires --direction and --query-id")

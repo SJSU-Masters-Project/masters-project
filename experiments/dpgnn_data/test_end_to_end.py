@@ -70,7 +70,10 @@ class FixturePipelineTests(unittest.TestCase):
                 pilot_size=30,
                 dense_runs=None,
                 dense_cache=None,
+                allow_missing_history=True,
             )
+            with self.assertRaises(FileNotFoundError):
+                pipeline.history_from_inputs(labels, root / "absent")
             pipeline.build(args)
             with (out / "split_manifest.csv").open() as f:
                 split = {
