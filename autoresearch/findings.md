@@ -26,3 +26,32 @@
 - **Random negatives fail Hit@1/MRR in Gaussian Box taxonomy placement** — always pair KL-InfoNCE with 50% cosine-hard non-ancestor negatives (`+0.202 MRR` jump!).
 - **Linear fusion dilutes strong text rankers** — always use shallow monotonic non-linear gating (`max_depth=3`, `+1/-1` constraints) inside nested job-grouped CV.
 - Never touch `split == "test"` (`479` pairs) until Colab Exp 3A Dev nested CV locks the final winning configuration.
+
+
+---
+
+## 4. Outer Loop #2 & #3 — Colab L4 10k CheckEval Distillation & Single-Shot Sealed Test (2026-12-03)
+
+- **Finding 4 — Cross-Architecture `0 → 2.5k → 10k` RUM + CheckEval 1-Token Distillation Scaling (`H2a` PASSED DECISIVELY):**
+  - Off-the-shelf web-search reranker `BGE-reranker-v2-m3` (`568M`) suffers severe JD+CV length/domain shift (`0.7846` Dev / `0.7721` Sealed Test), scoring worse than zero-training symbolic `ATSW_v1` on Dev (`0.8085`).
+  - Mining `10,000` unlabeled Djinni pairs via Ranked-Uncertainty Sampling (`1/3` top-0.5% pseudo-positives, `1/3` RUM top 3%–4% hard negatives, `1/3` random negatives; strictly excluding sealed test & historical jobs) and extracting 4-criterion `Yes/No` 1-token log-odds via 4-bit `Qwen2.5-7B-Instruct` with exact BPE-aligned KV-prefix caching (`6×` speedup; uncached vs cached distribution identical: positive rate `27.7%` vs `27.1%`) drove massive monotonic scaling on **both** architectures:
+    - **`ModernBERT-base` (`149M`):**
+      - Zero-shot (0 gold labels!): `0.8497` at `2.5k` → **`0.8882` at `10k`** (`+0.1036` above off-the-shelf `BGE-reranker-v2-m3`!).
+      - Dev 5-fold OOF (`164` jobs): `0.8244` (`0`) → `0.8668` (`2.5k`, `p=0.0147`) → **`0.9053` (`10k`, `+0.0809`, `p=0.0001`; `2.5k→10k` `+0.0385`, `p=0.0067`)**; `PR-AUC 0.4728 → 0.6389`.
+      - Untouched Sealed Test (`33` evaluable unseen jobs): `0.7934` (`0`) → `0.8258` (`2.5k`) → **`0.8975` (`10k`, `+0.1041`, `p=0.0014`)**; `bpref 0.5956 → 0.7490`; `PR-AUC 0.4148 → 0.7103` (`+71%` rel).
+    - **`BGE-reranker-v2-m3` LoRA (`568M`, `r=16`):**
+      - Dev 5-fold OOF: `0.7846` (ZS) → `0.8409` (`0`) → `0.8588` (`2.5k`) → **`0.9021` (`10k`, `+0.0612` vs Gold LoRA `p=0.0001`, `+0.1175` vs ZS)**.
+      - Untouched Sealed Test: `0.7721` (ZS) → `0.8582` (`0`) → `0.8616` (`2.5k`) → **`0.8777` (`10k`, `+0.1056` vs ZS, `p=0.0099`)**; `bpref 0.5488 → 0.7636`.
+- **Finding 5 — Pure Symbolic `ATSW_v1` Adds Statistically Significant Lift & 2.5–11× Better Calibration Even Atop `0.90+` Cross-Encoders (`H3-dev` PASSED):**
+  - On Dev (`164` jobs, zero metadata):
+    - `SingleCE_ATSW_LogReg (MB10k + ATSW_v1)`: `0.9053 → 0.9172` (**`+0.0119`, `p = 0.0374`**), `ECE 0.1437 → 0.0400` (`3.6×` better).
+    - `F2_MonoGBDT (MB10k + Full12D)`: `0.9053 → 0.9197` (`+0.0143`, `p = 0.0576`), `PR-AUC 0.6687`, **`ECE = 0.0131` (`11×` better calibration!)**.
+    - **`NeuroSymbolic_2CE_ATSW (LogReg C=0.01 over MB10k + BGE10k + ATSW_v1, zero metadata)`**: **`nDCG@10 = 0.9409`** (**`+0.0131`** over `Neural_2CE_Only` `0.9279`, **`p = 0.0221`**; **`+0.0356`** over `MB10k` alone, **`p = 0.0001`**), **`PR-AUC = 0.7173`**, **`Brier = 0.1084`**, **`ECE = 0.0407`**.
+- **Finding 6 — Single-Shot Pre-Registered Sealed Test Verdict (`479` Pairs, `40` Unseen Jobs, `33` Evaluable; Commit `afa37a7`):**
+  - **`H3-2` PASSED DECISIVELY (`p = 0.0001`, `p_holm = 0.0002`):** Locked `NeuroSymbolic_2CE_ATSW` achieved **`nDCG@10 = 0.9102`** vs. off-the-shelf `BGE-reranker-v2-m3` Zero-Shot **`0.7721`** (**`+0.1381` nDCG@10**, `+0.2416` bpref, `Brier 0.2062 → 0.1439`, `ECE 0.1615 → 0.0719`).
+  - **`H3-1` Directionally Positive, Underpowered at `N = 33` (`p_holm = 0.474`):** Locked `NeuroSymbolic_2CE_ATSW` (`0.9102`, `bpref 0.7904`, `ECE 0.0719`) outperformed both `ModernBERT_Distilled_10k` (`0.8975`, `bpref 0.7490`, `ECE 0.1772`; **`+0.0127` nDCG@10, `+0.0414` bpref, `2.5×` lower ECE**) and `Neural_2CE_Only` (`0.8971 → 0.9102`, **exact same `+0.0131` ATSW effect size** as Dev's `+0.0131`!). As predicted *a priori* by our Sakai (SIGIR 2016) power bound (`MDE ≈ 0.064` at `N=33` vs `0.025` at `N=164`), a `+0.013` incremental effect cannot reach significance at `N = 33`.
+  - **Generalization Lesson (Linear vs Tree Fusion):** Ultra-regularized linear Neuro-Symbolic fusion generalized cleanly (`SingleCE_ATSW_LogReg` hit **`0.9195` nDCG@10** and **`0.7942` bpref** — #1 overall on Sealed Test, `+0.0220` over `MB10k` alone!), whereas 15-feature `MonoGBDT` slightly overfit on `1,269` Dev rows (`0.9197` Dev → `0.8804` Test, though preserving best calibration `ECE = 0.0529`).
+- **Critical Engineering Lessons Logged:**
+  - Always train HuggingFace cross-encoders with **FP32 master weights + `torch.amp.autocast("cuda", dtype=torch.bfloat16)`** — pure `bf16` weights round AdamW `lr=2e-5` updates to zero (`0.7783` frozen vs `0.8244` FP32 master).
+  - Always scale LLM `Yes−No` teacher log-odds (`±15`) via temperature-scaled soft probabilities (`sigmoid(margin / 3.0)`) + pairwise soft ranking BCE rather than raw unscaled MSE (`loss=262`).
+  - For KV-prefix-cached multi-question CheckEval scoring, align the split right after a punctuation boundary (`Question:` | ` Does...`) and assert exact token-ID + logit equivalence on batch 0.

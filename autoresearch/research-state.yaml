@@ -1,12 +1,15 @@
 project: neuro-symbolic-atsw-djinni
 branch: dpgnn/coordinator
-sealed_test_status: UNTOUCHED (479 pairs, 40 unseen jobs, 145 positives)
-current_phase: ready_for_colab_l4_gpu
-inner_loop_count: 8
-outer_loop_count: 2
-best_dev_ndcg_at_10: 0.8705
-best_dev_pr_auc: 0.5987
+sealed_test_status: EXECUTED_ONCE (479 pairs, 40 unseen jobs, 33 evaluable, 145 positives; protocol commit afa37a7)
+current_phase: completed_and_ready_for_reporting
+inner_loop_count: 18
+outer_loop_count: 3
+best_dev_ndcg_at_10: 0.9409
+best_dev_pr_auc: 0.7173
 best_taxobell_heldout_mrr: 0.4390
+sealed_test_primary_ndcg_at_10: 0.9102
+sealed_test_primary_bpref: 0.7904
+sealed_test_best_descriptive_ndcg_at_10: 0.9195
 completed_hypotheses:
   - id: H1a
     status: refuted_then_fixed_in_H1a2
@@ -17,11 +20,21 @@ completed_hypotheses:
   - id: H1b
     status: PASSED
     outcome: "7-D Orthogonal Skills -> 0.8167 nDCG@10 (vs 0.8084 ATSW-v1); 11-D Symbolic+Deltas -> 0.8237 nDCG@10, 0.5036 PR-AUC, 0.0363 ECE (zero text encoder)"
-  - id: H3-local
-    status: PASSED_WITH_NUANCE
-    outcome: "F2 Shallow Monotonic GBDT: MiniLM+PureSkills7D=0.8659 (+0.0273, p=0.0168); Full NeuroSymbolic=0.8705 (+0.0318, p=0.0214, PR-AUC 0.5987, Brier 0.1319)"
-next_action:
-  colab_bundle: "research/2026-12-03/colab_l4_blueprint/colab_l4_neuro_symbolic_bundle.zip"
-  colab_notebook: "research/2026-12-03/colab_l4_blueprint/Colab_L4_NeuroSymbolic_Blueprint.ipynb"
-  progress_report: "autoresearch/to_human/progress_report_01.html"
-last_updated: "2026-12-03T12:49:00-08:00"
+  - id: H2a
+    status: PASSED_DECISIVELY
+    outcome: "Cross-architecture 0->2.5k->10k CheckEval 1-token distillation: ModernBERT Dev 0.8244->0.8668->0.9053 (+0.0809, p=0.0001; 0.8882 zero-shot!), Sealed Test 0.7934->0.8258->0.8975 (+0.1041, p=0.0014); BGE-m3 LoRA Dev 0.8409->0.8588->0.9021 (+0.0612, p=0.0001), Sealed Test 0.7721 ZS -> 0.8777 (+0.1056, p=0.0099)"
+  - id: H3-dev
+    status: PASSED
+    outcome: "Pure symbolic ATSW_v1 (0 metadata) yields statistically significant lift on Dev even atop 0.90+ cross-encoders: SingleCE+ATSW 0.9053->0.9172 (+0.0119, p=0.0374, 3.6x lower ECE); 2CE+ATSW 0.9279->0.9409 (+0.0131, p=0.0221; +0.0356 vs MB10k, p=0.0001, PR-AUC 0.7173)"
+  - id: H3-1_sealed
+    status: DIRECTIONALLY_POSITIVE_UNDERPOWERED_N33
+    outcome: "Locked NeuroSymbolic_2CE_ATSW 0.9102 vs ModernBERT_Distilled_10k 0.8975 (+0.0127 nDCG@10, +0.0414 bpref, 2.5x lower ECE 0.1772->0.0719; identical +0.0131 ATSW lift over 2CE neural-only 0.8971->0.9102), p_holm=0.474 as predicted by Sakai MDE=0.064 at N=33. Descriptive SingleCE_ATSW_LogReg hit 0.9195 nDCG@10 / 0.7942 bpref."
+  - id: H3-2_sealed
+    status: PASSED_DECISIVELY
+    outcome: "Locked NeuroSymbolic_2CE_ATSW 0.9102 vs BGE-reranker-v2-m3 Zero-Shot 0.7721 (+0.1381 nDCG@10, +0.2416 bpref, Brier 0.2062->0.1439, ECE 0.1615->0.0719), p=0.0001, p_holm=0.0002"
+artifacts:
+  dev_report_10k: "research/2026-12-03/colab_l4_results/exp3a_10k_dev_report.json"
+  sealed_test_report: "research/2026-12-03/colab_l4_results/exp3b_sealed_test_report.json"
+  progress_report: "autoresearch/to_human/progress_report_02.html"
+  team_handoff: "autoresearch/to_human/HIMANSHU_295A_CONTRIBUTION_HANDOFF.md"
+last_updated: "2026-12-03T21:13:00-08:00"

@@ -184,7 +184,6 @@ def main() -> None:
             "experiments/atsw/screening_adapter.py",
             "experiments/atsw/ablations.py",
             "experiments/atsw/extract_pairs.py",
-            "experiments/dpgnn_model/__init__.py",
             "experiments/dpgnn_model/contracts.py",
             "experiments/dpgnn_model/metrics.py",
             "autoresearch/src/taxobell.py",
@@ -194,6 +193,7 @@ def main() -> None:
             if p.exists():
                 zf.write(p, f"code/{rel}")
         zf.writestr("code/experiments/__init__.py", "")
+        zf.writestr("code/experiments/dpgnn_model/__init__.py", "")
         zf.writestr("code/autoresearch/__init__.py", "")
         zf.writestr("code/autoresearch/src/__init__.py", "")
 

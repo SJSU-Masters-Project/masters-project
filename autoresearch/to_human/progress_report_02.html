@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Neuro-Symbolic ATSW &amp; CheckEval Distillation — Final Research Report #02</title>
+<style>
+  :root {
+    --bg: #0b1020; --card: #121a30; --border: #223055;
+    --text: #e6ecf8; --muted: #93a4c7;
+    --accent: #38bdf8; --green: #34d399; --amber: #fbbf24; --purple: #a78bfa; --rose: #fb7185;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.55; padding: 28px 20px 64px; }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 24px; }
+  .grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 22px; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 18px; margin-bottom: 22px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; }
+  .kpi-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .kpi-val { font-size: 28px; font-weight: 700; margin: 4px 0; }
+  .kpi-sub { font-size: 12.5px; color: var(--muted); }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
+  .pass { background: rgba(52,211,153,0.16); color: var(--green); border: 1px solid rgba(52,211,153,0.35); }
+  .warn { background: rgba(251,191,36,0.14); color: var(--amber); border: 1px solid rgba(251,191,36,0.35); }
+  h2 { font-size: 17px; margin: 0 0 12px; color: #f8fafc; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+  tr.hl { background: rgba(56,189,248,0.09); font-weight: 600; }
+  tr.hl2 { background: rgba(52,211,153,0.08); font-weight: 600; }
+  .note { background: rgba(167,139,250,0.08); border-left: 3px solid var(--purple); padding: 12px 14px; border-radius: 0 10px 10px 0; font-size: 13.5px; margin-top: 14px; }
+  svg { width: 100%; height: auto; display: block; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Beyond Keyword Matching — Neuro-Symbolic ATSW &amp; CheckEval Distillation</h1>
+  <div class="sub">Final Autoresearch Progress Report #02 &bull; Strictly Djinni + ESCO v1.2.1 &bull; Pre-Registered Single-Shot Sealed Test Completed (Commit <code>afa37a7</code>)</div>
+
+  <div class="grid4">
+    <div class="card">
+      <div class="kpi-label">Dev #1 (164 Jobs, 5&times;5 CV)</div>
+      <div class="kpi-val" style="color:var(--accent)">0.9409</div>
+      <div class="kpi-sub"><code>NeuroSymbolic_2CE_ATSW</code> (0 meta)<br/>PR-AUC <b>0.7173</b> &bull; +0.0131 vs 2CE (<b>p=0.0221</b>)</div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">Sealed Test — H3-2 (33 Jobs)</div>
+      <div class="kpi-val" style="color:var(--green)">0.9102</div>
+      <div class="kpi-sub"><span class="pill pass">PASSED p_holm=0.0002</span><br/>+0.1381 vs BGE-m3 ZS (0.7721) &bull; bpref <b>0.7904</b></div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">Sealed Test — Single CE + ATSW</div>
+      <div class="kpi-val" style="color:var(--purple)">0.9195</div>
+      <div class="kpi-sub"><code>ModernBERT_10k + ATSW_v1</code> (0 meta)<br/>#1 Test nDCG@10 (+0.0220) &bull; bpref <b>0.7942</b></div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">TaxoBell Held-Out Placement</div>
+      <div class="kpi-val" style="color:var(--amber)">0.4390</div>
+      <div class="kpi-sub">MRR vs 0.2373 cosine (<b>+85% rel</b>)<br/>Hit@5 <b>61.3%</b> &bull; Mean Rank 109.1 &rarr; <b>24.9</b></div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>1. RUM + CheckEval 1-Token Distillation Scaling (0 &rarr; 2.5k &rarr; 10k)</h2>
+      <svg viewBox="0 0 500 265">
+        <!-- Axes -->
+        <line x1="58" y1="20" x2="58" y2="220" stroke="#334155" stroke-width="1.2"/>
+        <line x1="58" y1="220" x2="470" y2="220" stroke="#334155" stroke-width="1.2"/>
+        <!-- Horizontal grid: 0.75 to 0.95 -->
+        <g font-size="11" fill="#93a4c7" text-anchor="end">
+          <line x1="58" y1="220" x2="470" y2="220" stroke="#1e293b"/><text x="50" y="224">0.75</text>
+          <line x1="58" y1="170" x2="470" y2="170" stroke="#1e293b"/><text x="50" y="174">0.80</text>
+          <line x1="58" y1="120" x2="470" y2="120" stroke="#1e293b"/><text x="50" y="124">0.85</text>
+          <line x1="58" y1="70"  x2="470" y2="70"  stroke="#1e293b"/><text x="50" y="74">0.90</text>
+          <line x1="58" y1="20"  x2="470" y2="20"  stroke="#1e293b"/><text x="50" y="24">0.95</text>
+        </g>
+        <!-- X labels: 0 (x=95), 2.5k (x=265), 10k (x=435) -->
+        <g font-size="11.5" fill="#cbd5e1" text-anchor="middle">
+          <text x="95" y="240">0 (Gold Only)</text>
+          <text x="265" y="240">2,500 RUM Pairs</text>
+          <text x="435" y="240">10,000 RUM Pairs</text>
+        </g>
+        <!-- y(v) = 220 - (v - 0.75)*1000 -->
+        <!-- ModernBERT Dev: 0.8244 (145.6), 0.8668 (103.2), 0.9053 (64.7) -->
+        <polyline fill="none" stroke="#38bdf8" stroke-width="3" points="95,145.6 265,103.2 435,64.7"/>
+        <circle cx="95" cy="145.6" r="4.5" fill="#38bdf8"/><text x="95" y="138" font-size="10.5" fill="#38bdf8" text-anchor="middle">0.824</text>
+        <circle cx="265" cy="103.2" r="4.5" fill="#38bdf8"/><text x="265" y="95" font-size="10.5" fill="#38bdf8" text-anchor="middle">0.867</text>
+        <circle cx="435" cy="64.7" r="4.5" fill="#38bdf8"/><text x="435" y="56" font-size="11" font-weight="700" fill="#38bdf8" text-anchor="middle">0.905</text>
+        <!-- ModernBERT Sealed Test: 0.7934 (176.6), 0.8258 (144.2), 0.8975 (72.5) -->
+        <polyline fill="none" stroke="#34d399" stroke-width="3" stroke-dasharray="6,3" points="95,176.6 265,144.2 435,72.5"/>
+        <circle cx="95" cy="176.6" r="4.5" fill="#34d399"/><text x="95" y="191" font-size="10.5" fill="#34d399" text-anchor="middle">0.793</text>
+        <circle cx="265" cy="144.2" r="4.5" fill="#34d399"/><text x="265" y="159" font-size="10.5" fill="#34d399" text-anchor="middle">0.826</text>
+        <circle cx="435" cy="72.5" r="4.5" fill="#34d399"/><text x="435" y="88" font-size="11" font-weight="700" fill="#34d399" text-anchor="middle">0.898</text>
+        <!-- BGE-m3 Dev: 0.8409 (129.1), 0.8588 (111.2), 0.9021 (67.9) -->
+        <polyline fill="none" stroke="#a78bfa" stroke-width="2.5" points="95,129.1 265,111.2 435,67.9"/>
+        <circle cx="95" cy="129.1" r="4" fill="#a78bfa"/>
+        <circle cx="265" cy="111.2" r="4" fill="#a78bfa"/>
+        <circle cx="435" cy="67.9" r="4" fill="#a78bfa"/>
+        <!-- ModernBERT Zero-Shot (0 Gold): 2.5k=0.8497 (120.3), 10k=0.8882 (81.8) -->
+        <polyline fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-dasharray="3,3" points="265,120.3 435,81.8"/>
+        <circle cx="265" cy="120.3" r="3.8" fill="#fbbf24"/>
+        <circle cx="435" cy="81.8" r="3.8" fill="#fbbf24"/><text x="400" y="96" font-size="10" fill="#fbbf24">0.888 (0 gold!)</text>
+        <!-- Legend -->
+        <g font-size="10.5" fill="#cbd5e1">
+          <rect x="65" y="251" width="12" height="3" fill="#38bdf8"/><text x="82" y="256">ModernBERT Dev</text>
+          <rect x="180" y="251" width="12" height="3" fill="#34d399"/><text x="197" y="256">ModernBERT Test</text>
+          <rect x="300" y="251" width="12" height="3" fill="#a78bfa"/><text x="317" y="256">BGE-m3 Dev</text>
+          <rect x="392" y="251" width="12" height="3" fill="#fbbf24"/><text x="409" y="256">MB 0-Gold</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="card">
+      <h2>2. Dev (164 Jobs) vs. Untouched Sealed Test (33 Jobs) — nDCG@10</h2>
+      <svg viewBox="0 0 500 265">
+        <g font-size="10.5" fill="#cbd5e1">
+          <!-- Rows: BGE-ZS, ATSW, MB-Gold, BGE-10k, MB-10k, 2CE-Only, 2CE+ATSW, 1CE+ATSW -->
+          <!-- Scale: x=150 -> 0.70, x=465 -> 0.96 (1211.5 px per unit) -->
+          <text x="142" y="28" text-anchor="end">BGE-m3 Zero-Shot</text>
+          <rect x="150" y="16" width="102.5" height="8" rx="3" fill="#38bdf8"/><text x="257" y="24" font-size="9.5" fill="#38bdf8">0.785</text>
+          <rect x="150" y="25" width="87.3"  height="8" rx="3" fill="#34d399"/><text x="242" y="33" font-size="9.5" fill="#34d399">0.772</text>
+
+          <text x="142" y="58" text-anchor="end">ATSW_v1 (0 Neural)</text>
+          <rect x="150" y="46" width="131.4" height="8" rx="3" fill="#38bdf8"/><text x="286" y="54" font-size="9.5" fill="#38bdf8">0.809</text>
+          <rect x="150" y="55" width="61.4"  height="8" rx="3" fill="#34d399"/><text x="216" y="63" font-size="9.5" fill="#34d399">0.751</text>
+
+          <text x="142" y="88" text-anchor="end">ModernBERT GoldOnly</text>
+          <rect x="150" y="76" width="150.7" height="8" rx="3" fill="#38bdf8"/><text x="305" y="84" font-size="9.5" fill="#38bdf8">0.824</text>
+          <rect x="150" y="85" width="113.1" height="8" rx="3" fill="#34d399"/><text x="268" y="93" font-size="9.5" fill="#34d399">0.793</text>
+
+          <text x="142" y="118" text-anchor="end">BGE-m3 Distill 10k</text>
+          <rect x="150" y="106" width="244.8" height="8" rx="3" fill="#38bdf8"/><text x="399" y="114" font-size="9.5" fill="#38bdf8">0.902</text>
+          <rect x="150" y="115" width="215.3" height="8" rx="3" fill="#34d399"/><text x="370" y="123" font-size="9.5" fill="#34d399">0.878</text>
+
+          <text x="142" y="148" text-anchor="end">ModernBERT Dist 10k</text>
+          <rect x="150" y="136" width="248.7" height="8" rx="3" fill="#38bdf8"/><text x="403" y="144" font-size="9.5" fill="#38bdf8">0.905</text>
+          <rect x="150" y="145" width="239.3" height="8" rx="3" fill="#34d399"/><text x="394" y="153" font-size="9.5" fill="#34d399">0.898</text>
+
+          <text x="142" y="178" text-anchor="end">2-CE Neural Only</text>
+          <rect x="150" y="166" width="276.1" height="8" rx="3" fill="#38bdf8"/><text x="431" y="174" font-size="9.5" fill="#38bdf8">0.928</text>
+          <rect x="150" y="175" width="238.8" height="8" rx="3" fill="#34d399"/><text x="393" y="183" font-size="9.5" fill="#34d399">0.897</text>
+
+          <text x="142" y="208" text-anchor="end" font-weight="700" fill="#f8fafc">1-CE + ATSW (0 meta)</text>
+          <rect x="150" y="196" width="263.1" height="8" rx="3" fill="#38bdf8"/><text x="418" y="204" font-size="9.5" fill="#38bdf8">0.917</text>
+          <rect x="150" y="205" width="265.9" height="8" rx="3" fill="#a78bfa"/><text x="421" y="213" font-size="10" font-weight="700" fill="#a78bfa">0.920</text>
+
+          <text x="142" y="238" text-anchor="end" font-weight="700" fill="#f8fafc">2-CE + ATSW (Locked)</text>
+          <rect x="150" y="226" width="291.8" height="8" rx="3" fill="#38bdf8"/><text x="446" y="234" font-size="10" font-weight="700" fill="#38bdf8">0.941</text>
+          <rect x="150" y="235" width="254.7" height="8" rx="3" fill="#34d399"/><text x="409" y="243" font-size="10" font-weight="700" fill="#34d399">0.910</text>
+        </g>
+        <g font-size="10" fill="#93a4c7">
+          <rect x="150" y="253" width="10" height="6" fill="#38bdf8"/><text x="164" y="259">Dev 5&times;5 CV (164 jobs)</text>
+          <rect x="295" y="253" width="10" height="6" fill="#34d399"/><text x="309" y="259">Sealed Test (33 jobs)</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3. Complete Benchmark Table — Dev (1,269 pairs / 164 jobs) &amp; Single-Shot Sealed Test (479 pairs / 33 evaluable unseen jobs)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>System</th>
+          <th>Dev nDCG@10</th><th>Dev PR-AUC</th><th>Dev ECE &darr;</th>
+          <th>Test nDCG@10</th><th>Test bpref</th><th>Test PR-AUC</th><th>Test Brier &darr;</th><th>Test ECE &darr;</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>BGE-reranker-v2-m3 Zero-Shot (568M)</td><td>0.7846</td><td>0.3898</td><td>0.1546</td><td>0.7721</td><td>0.5488</td><td>0.5077</td><td>0.2062</td><td>0.1615</td></tr>
+        <tr><td>ATSW_v1 Standalone (pure symbolic, 0 training)</td><td>0.8085</td><td>0.4193</td><td>0.0921</td><td>0.7507</td><td>0.5119</td><td>0.3902</td><td>0.2414</td><td>0.1717</td></tr>
+        <tr><td>ModernBERT-base GoldOnly (0 distilled)</td><td>0.8244</td><td>0.4728</td><td>0.2009</td><td>0.7934</td><td>0.5956</td><td>0.4148</td><td>0.2837</td><td>0.2671</td></tr>
+        <tr><td>BGE-reranker-v2-m3 LoRA (0 distilled)</td><td>0.8409</td><td>0.4425</td><td>0.1181</td><td>0.8582</td><td>0.6909</td><td>0.5416</td><td>0.1790</td><td>0.0806</td></tr>
+        <tr><td>Frozen MiniLM (structured headers)</td><td>0.8531</td><td>0.5258</td><td>0.3092</td><td>0.7891</td><td>0.5879</td><td>0.6175</td><td>0.2636</td><td>0.3020</td></tr>
+        <tr><td>BGE-m3 Distilled 2.5k LoRA</td><td>0.8588</td><td>0.5596</td><td>0.0824</td><td>0.8616</td><td>0.6836</td><td>0.6635</td><td>0.1514</td><td>0.0549</td></tr>
+        <tr><td>ModernBERT Distilled 2.5k</td><td>0.8668</td><td>0.5869</td><td>0.1768</td><td>0.8258</td><td>0.6297</td><td>0.5764</td><td>0.2232</td><td>0.2064</td></tr>
+        <tr><td>BGE-m3 Distilled 10k LoRA</td><td>0.9021</td><td>0.6303</td><td>0.0812</td><td>0.8777</td><td>0.7636</td><td>0.6271</td><td>0.1651</td><td>0.1070</td></tr>
+        <tr><td>ModernBERT Distilled 10k (0.8882 zero-shot!)</td><td>0.9053</td><td>0.6389</td><td>0.1437</td><td>0.8975</td><td>0.7490</td><td><b>0.7103</b></td><td>0.1843</td><td>0.1772</td></tr>
+        <tr><td>Neural 2-CE Only (MB10k + BGE10k, no ATSW)</td><td>0.9279</td><td>0.6961</td><td>0.0307</td><td>0.8971</td><td>0.7565</td><td>0.6864</td><td><b>0.1408</b></td><td>0.0751</td></tr>
+        <tr><td>Single-CE + Full 12D MonoGBDT</td><td>0.9197</td><td>0.6687</td><td><b>0.0131</b></td><td>0.8804</td><td>0.7195</td><td>0.6674</td><td>0.1430</td><td><b>0.0529</b></td></tr>
+        <tr class="hl2"><td>Single-CE + ATSW_v1 LogReg (0 metadata)</td><td>0.9172</td><td>0.6503</td><td>0.0400</td><td><b>0.9195</b></td><td><b>0.7942</b></td><td>0.6618</td><td>0.1472</td><td>0.0669</td></tr>
+        <tr class="hl"><td>NeuroSymbolic_2CE_ATSW (Locked Primary Winner)</td><td><b>0.9409</b></td><td><b>0.7173</b></td><td>0.0407</td><td>0.9102</td><td>0.7904</td><td>0.6748</td><td>0.1439</td><td>0.0719</td></tr>
+      </tbody>
+    </table>
+
+    <div class="note">
+      <b>Honest Pre-Registered Holm&ndash;Bonferroni Verdict (m = 2, B = 10,000, N = 33 evaluable unseen test jobs):</b><br/>
+      &bull; <b>H3-2 (vs. BGE-m3 Zero-Shot):</b> <span class="pill pass">PASSED</span> &Delta;nDCG@10 = <b>+0.1381</b> (0.9102 vs 0.7721), &Delta;bpref = +0.2416, <b>p = 0.0001, p<sub>holm</sub> = 0.0002</b>.<br/>
+      &bull; <b>H3-1 (vs. ModernBERT_Distilled_10k):</b> <span class="pill warn">DIRECTIONALLY POSITIVE / UNDERPOWERED AT N=33</span> &Delta;nDCG@10 = <b>+0.0127</b> (0.9102 vs 0.8975; exact same +0.0131 ATSW lift over 2-CE neural-only as Dev's +0.0131!), &Delta;bpref = +0.0414, 2.5&times; lower ECE (0.1772 &rarr; 0.0719), p<sub>holm</sub> = 0.474 &mdash; matching our pre-registered Sakai (SIGIR 2016) power bound (MDE &approx; 0.064 at N=33 vs. 0.025 at N=164 where ATSW passed at p = 0.0221 / 0.0374).<br/>
+      &bull; <b>Descriptive CheckEval Distillation Generalization:</b> ModernBERT 10k vs GoldOnly = <b>+0.1041 nDCG@10 (p = 0.0014)</b>, +0.2955 PR-AUC (+71% rel) on unseen jobs.
+    </div>
+  </div>
+</div>
+</body>
+</html>
