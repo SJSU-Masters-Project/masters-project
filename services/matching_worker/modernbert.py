@@ -57,7 +57,8 @@ class ModernBERTListwiseScorer:
         config_file = self._ckpt_dir / "config.json"
         if not weights_file.is_file() or not config_file.is_file():
             raise RuntimeError(
-                "Configured ModernBERT checkpoint directory is missing model.safetensors or config.json."
+                "Configured ModernBERT checkpoint directory is missing "
+                "model.safetensors or config.json."
             )
 
         with weights_file.open("rb") as stream:

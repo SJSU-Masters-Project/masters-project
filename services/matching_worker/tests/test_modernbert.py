@@ -95,7 +95,11 @@ def test_worker_executes_candidate_and_job_runs_with_asymmetric_pair_order():
         "_id": ObjectId(),
         "user_id": cand_uid,
         "visibility": "public",
-        "career": {"headline": "Python backend engineer", "skills": ["Python"], "resumeId": resume_id},
+        "career": {
+            "headline": "Python backend engineer",
+            "skills": ["Python"],
+            "resumeId": resume_id,
+        },
     }
     resume = {
         "_id": resume_id,
