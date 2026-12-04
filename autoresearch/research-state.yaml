@@ -50,6 +50,11 @@ brutal_audit:
     sim60_linker_wrong_rate: 0.29
     esco_ppr_ties_atsw_on_test: true
   blocked_on_user:
-    - "download TalentCLEF 2026 TaskA (Zenodo) for human-label evaluation"
     - "recover Colab cross-encoder checkpoints (only config/tokenizer saved)"
+talentclef_human_labels:
+  protocol_commit: d3e4fba
+  results_commit: eb22992
+  map: {RRF_BM25_MiniLM: 0.851, MiniLM: 0.842, RRF_MiniLM_ATSW: 0.800, BM25: 0.795, ATSW_v1: 0.604, ESCO_exact: 0.547, PPR_graph: 0.499, random: 0.111}
+  verdict: ATSW_WEAK_ON_HUMAN_LABELS_AND_HURTS_MINILM_IN_FUSION_9of10
+  ce_on_human_labels: BLOCKED_no_weights
 next_direction: PIVOT_to_human_labels_and_linker_fix

@@ -15,7 +15,7 @@ Every paper below was checked on 2026-12-03 against arXiv, the ACL Anthology, or
 | **Rank-DistiLLM** (Schlatt et al.) | ECIR 2025; arXiv 2405.07920 | LLM→cross-encoder distillation; matches the teacher at up to 173× speed | LLM rankings | Listwise ADR-MSE loss, deep rankings, hard negatives | Method only: our distillation is pointwise 1-token BCE, which is the setting Rank-DistiLLM shows to under-perform |
 | **CheckEval** (Lee et al.) | EMNLP 2025 main; arXiv 2403.18771 | Boolean-checklist LLM-as-judge for text generation | Human ratings | Validated against humans across 12 judges | Our use is off-label: a 4-question HR checklist never validated against human hiring judgments; its 4 answers correlate 0.73–0.92 |
 | **SkillSpan** (Zhang et al.) | NAACL 2022, pp. 4962–4984; arXiv 2204.12811 | Span-level skill extraction (14.5K sentences) | Expert spans | Measured extraction quality | Our linker (sim60) was never measured; our 92-link spot check finds 29% wrong |
-| **TalentCLEF 2026 Task A** | CLEF 2026 lab (Workbook 2 ref. [22]) | Job→resume ranking, 10 dev queries × 472 synthetic resumes | **Human expert** | Human labels | **Yes. The most important missing experiment.** Raw data not on disk; needs a download |
+| **TalentCLEF 2026 Task A** | CLEF 2026 lab (Workbook 2 ref. [22]) | Job→resume ranking, 10 dev queries × 472 synthetic resumes | **Human expert** | Human labels | **Yes, run for the non-CE components** (`autoresearch/experiments/TC_talentclef_human_labels/` (protocol `d3e4fba`, results `eb22992`)): MiniLM MAP 0.842, BM25 0.795, ATSW v1 0.604. CEs still need recovered weights |
 | **Wilson & Caliskan** | AIES 2024, 7(1):1578–1590; arXiv 2407.20371 | Name-swap bias audit of embedding retrievers for resume screening | Controlled counterfactuals | Fairness protocol | Protocol directly reusable for A8 |
 | **Sakai** | SIGIR 2016 | Systematic review of significance, power and sample sizes in IR | — | Power analysis practice | Already used for our MDE argument |
 
@@ -35,7 +35,7 @@ Not verified this cycle and therefore **not cited**: InEXIT, APJFNN, JRMPM, SHPJ
 
 ## 3. Comparisons worth running next
 
-1. **TalentCLEF 2026 Task A dev (human labels)**: MiniLM, BM25, ATSW, PPR, and the 10k cross-encoders once the checkpoints are recovered.
+1. **TalentCLEF 2026 Task A dev (human labels)**: done for MiniLM, BM25, ESCO exact, ATSW and PPR (ATSW ranks below MiniLM and BM25, above exact ESCO overlap and PPR). Still to do: the 10k cross-encoders once the checkpoints are recovered.
 2. **ConFit v2 trained on our Dev**, evaluated on our pools and on TalentCLEF, both directions.
 3. **Listwise distillation (ADR-MSE)** vs our pointwise 1-token BCE on the same 10k teacher data.
 

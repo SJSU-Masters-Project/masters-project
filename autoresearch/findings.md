@@ -82,6 +82,25 @@ Full report: `to_human/BRUTAL_AUDIT_REPORT.md`. Reproduction gate passed (13/13 
 - Exclude by text hash, not only by ID, when building unlabeled pools.
 
 ### Open questions (next direction: PIVOT to human labels)
-- Does anything here hold on human labels (TalentCLEF 2026 Task A dev)?
+- ~~Does anything here hold on human labels (TalentCLEF 2026 Task A dev)?~~ Answered for the non-CE components in §6; the distilled CEs remain untested on human labels.
 - Does a linker fix + role/seniority features make ATSW add signal on Test-like pools?
 - Does listwise distillation beat pointwise 1-token BCE on the same teacher data?
+
+## 6. TalentCLEF 2026 Task A dev/en: first human-label check (2026-12-03)
+
+Protocol `d3e4fba` before results `eb22992`; `experiments/TC_talentclef_human_labels/`. 10 jobs, each ranking the full pool of 472 synthetic résumés judged by expert annotators; random MAP 0.111.
+
+- **MAP:** RRF(BM25, MiniLM) 0.851 · MiniLM 0.842 · RRF(MiniLM, ATSW) 0.800 · BM25 0.795 · ATSW v1 0.604 · ESCO exact 0.547 · PPR 0.499.
+- **ATSW is a weak standalone ranker on human labels:** it loses to MiniLM on 10/10 jobs (p = 0.002) and to BM25 on 9/10 (p = 0.012).
+- **ATSW does not add to a neural ranker here:** equal-weight RRF with MiniLM lowers MAP on 9/10 jobs (−0.042, p = 0.004); RRF with BM25 does not (+0.009, p = 0.58).
+- **Taxonomy transfer helps a little over exact matching** (+0.056, 7/3, n.s.), and on this data ATSW beats the PPR graph baseline (+0.105, n.s.). The A3 "PPR ties ATSW" result was Workbook-2-specific.
+- **Shortcut replicated on human labels:** ATSW's within-job Spearman with linked-skill count is 0.21; the human labels' is −0.02.
+- **Predictions:** P2 and P4 confirmed (P4 more strongly than predicted); P1 refuted (MiniLM ≥ BM25, BM25 0.795 < 0.80); P5 refuted; P3 half (direction right, margin 0.056 > 0.05).
+
+### Lessons and constraints added
+- The symbolic side's Workbook-2 gains do not survive the move to human labels, a full pool and non-IT jobs. Any further ATSW claim must be made on TalentCLEF-style data, not on Workbook 2 alone.
+- MiniLM is a strong full-pool first stage on TalentCLEF (MAP 0.842, R@100 0.91); a two-stage design with MiniLM retrieval is viable.
+
+### Open questions
+- Do the distilled 10k CEs keep their lead on human labels? (Blocked: weights not saved.)
+- Is ATSW's TalentCLEF weakness the linker (29% wrong links), the off-domain substitutability index, or the max-alignment scoring itself? A linker-precision check on TalentCLEF texts would separate the first from the rest.

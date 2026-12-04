@@ -4,7 +4,7 @@
 
 ## Verdict in one paragraph
 
-The pipeline is real and reproducible: all 13 sealed-test nDCG@10 values recompute exactly from the saved predictions. Distilling the 10k CheckEval teacher into ModernBERT is a large, robust effect (Test 0.793 → 0.898, p = 0.0014; it survives floor normalization on both splits). **Almost everything claimed for the symbolic side fails under scrutiny.** Dev pools hold at most 6 candidates, so a random ranker already scores 0.667 nDCG@10 (Test: 0.590). ATSW's Test lift over the neural-only fusion comes from 3 of 33 jobs (9 help, 10 hurt; without the top 3 the mean is −0.016). ATSW's "2.5× better calibration" is matched or beaten by one Platt scaler on ModernBERT alone. ATSW rests on a linker whose links were wrong 29% of the time in a 92-link spot check, and its scores track linked-skill count more than twice as strongly as the labels do. A 40-line training-free PageRank over ESCO ties ATSW on Test. And every label is an LLM-panel vote, so nothing here has yet been measured against human hiring judgment.
+The pipeline is real and reproducible: all 13 sealed-test nDCG@10 values recompute exactly from the saved predictions. Distilling the 10k CheckEval teacher into ModernBERT is a large, robust effect (Test 0.793 → 0.898, p = 0.0014; it survives floor normalization on both splits). **Almost everything claimed for the symbolic side fails under scrutiny.** Dev pools hold at most 6 candidates, so a random ranker already scores 0.667 nDCG@10 (Test: 0.590). ATSW's Test lift over the neural-only fusion comes from 3 of 33 jobs (9 help, 10 hurt; without the top 3 the mean is −0.016). ATSW's "2.5× better calibration" is matched or beaten by one Platt scaler on ModernBERT alone. ATSW rests on a linker whose links were wrong 29% of the time in a 92-link spot check, and its scores track linked-skill count more than twice as strongly as the labels do. A 40-line training-free PageRank over ESCO ties ATSW on Test. Every Workbook-2 label is an LLM-panel vote. On the one human-labelled set in reach (TalentCLEF 2026 Task A dev, 10 jobs × 472 résumés, expert judgements), ATSW v1 reaches MAP 0.604 against 0.842 for a frozen MiniLM, loses to MiniLM on all 10 jobs, and fusing it into MiniLM lowers MAP on 9 of 10 jobs (p = 0.004).
 
 ## Claimed vs proven
 
@@ -19,7 +19,7 @@ The pipeline is real and reproducible: all 13 sealed-test nDCG@10 values recompu
 | ATSW Dev→Test drop (0.809 → 0.751) shows brittleness | **Mostly a floor artifact.** The floor drops 0.077; floor-normalized ATSW goes 0.425 → 0.392 | §A1 |
 | MonoGBDT overfit (0.920 → 0.880) | **Plausible.** Floor-normalized 0.759 → 0.708, while every distilled CE rises after normalization | §A4 |
 | TaxoBell MRR 0.439 on held-out ESCO leaves | Not re-audited (taxonomy placement, separate from matching) | — |
-| Results measure hiring relevance | **Not shown.** Labels are LLM-panel votes; no human-label evaluation exists | §A2 |
+| Results measure hiring relevance | **Not shown for the CEs.** Workbook-2 labels are LLM-panel votes. On TalentCLEF human labels the symbolic side fails (ATSW 0.604 vs MiniLM 0.842 MAP); the distilled CEs could not be run there (weights not saved) | §A2 |
 
 ---
 
@@ -71,7 +71,7 @@ Reading: the distilled CEs sit far above the floor, but the top five systems ove
 - **Provenance.** All 1,748 labels carry `label_source ∈ {workbook2_majority, workbook2_unanimous}` (majority-only: 21% of Dev, 23% of Test). Per the kickoff brief these are LLM-panel votes. Workbook 2 §3.1 planned rubric-based **human** labels (one labeler on all pairs, a second on 100 for agreement) and reported test metrics on human labels only; the metrics here do not follow that plan. The distillation teacher (Qwen2.5-7B) is also an LLM, so teacher, student and judge share biases, and part of the +0.10 distillation gain may be LLM-to-LLM agreement.
 - **Surface cues in the labels.** When job and CV share the Djinni "Primary Keyword", the positive rate is 32% vs 14% (Dev) and 48% vs 14% (Test); keyword equality alone has AUROC 0.63 / 0.70. A no-learning ranker on title overlap + keyword equality reaches 0.752 Dev / 0.709 Test nDCG@10. The labels reward category match strongly, so a large share of every system's score is category matching, not skill reasoning.
 - **Disagreement study (40 Dev pairs with maximal MB10k-vs-ATSW rank disagreement).** MB10k is right on 29, ATSW on 11. Manual read of the top 14: ATSW's misses are skill-dense CVs from the wrong role (QA engineer, business analyst, UI/UX designer, front-end dev) ranked first for back-end, Node, Angular or Azure jobs; ATSW counts linked skills and never looks at role. MB10k's misses are over-qualified seniors (Senior/Lead .NET for an intern job, Senior Java for a junior job) that the labels mark negative; MB10k follows title/keyword match and under-weights seniority. Neither side has an explicit seniority-fit signal. Two of ATSW's "wins" are CVs where the linker found zero skills, i.e. luck. File: `results/disagreement_40.json`.
-- **Human-gold transfer (TalentCLEF 2026 Task A): not run.** The TaskA files are not on disk and the CE weights were not saved. This is the most important missing experiment.
+- **Human-gold transfer (TalentCLEF 2026 Task A dev/en, run after the audit; `experiments/TC_talentclef_human_labels/` (protocol `d3e4fba`, results `eb22992`)).** 10 job queries each rank the full pool of 472 synthetic résumés; the overview paper says the pairs were annotated by expert annotators. Random MAP floor 0.111. MAP: RRF(BM25, MiniLM) 0.851, MiniLM 0.842, RRF(MiniLM, ATSW) 0.800, BM25 0.795, **ATSW v1 0.604**, ESCO exact 0.547, PPR 0.499. ATSW loses to MiniLM on 10/10 queries (p = 0.002) and to BM25 on 9/10 (p = 0.012); fusing ATSW into MiniLM lowers MAP on 9/10 (−0.042, p = 0.004), while fusing BM25 does not (+0.009, p = 0.58). ATSW beats exact ESCO overlap by +0.056 (7/3, n.s.). As on Workbook 2, ATSW tracks the number of linked skills (within-query Spearman 0.21) while the human labels do not (−0.02). Caveats: 10 queries, mostly non-IT jobs (ATSW's substitutability index is Djinni-IT), equal-weight RRF rather than the learned fusion, and the distilled CEs could not be run.
 
 ## A3 — SOTA comparison and graph baseline
 
@@ -208,7 +208,6 @@ The asymmetric-transfer idea is reasonable and TaxoBell's held-out-leaf result i
 
 | Item | Blocker |
 |---|---|
-| TalentCLEF human-label transfer | TaskA zip not on disk; download needs your approval |
 | Stage-2 CE on the full pool; header ablation; stuffing and fairness tests on CEs | Colab checkpoints not saved (only `config.json` + tokenizer) |
 | Learned inductive GNN | No interaction graph; replaced by training-free PPR |
 | LoRA-rank and 4-bit teacher ablations | Need GPU + weights |

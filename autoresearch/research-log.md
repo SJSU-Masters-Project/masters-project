@@ -17,3 +17,11 @@
 - Ran A1 (floors, full pool), A2 (label cues, 40-pair disagreement), A3 (verified SOTA matrix, ESCO PageRank baseline), A4 (per-job deltas, leakage, winner's curse), A5 (Platt/temperature/isotonic + Murphy), A6 (DA + reverse direction), A7 (MPS latency of exact architectures), A8 (within-job shortcut correlations), A9 (CheckEval structure, 100-link manual audit).
 - Direction: PIVOT. The symbolic-fusion claims do not survive; the distillation result does. Next work needs human labels (TalentCLEF) and saved CE weights.
 - Blocked: TalentCLEF TaskA data and Colab checkpoints are not on disk (downloads need user approval).
+
+## 2026-12-03 — TC: TalentCLEF 2026 Task A dev human-label check
+- User approved the download. Zenodo record 19652670, `TaskA.zip` v0.3.0, MD5 verified; data kept outside the repo.
+- Overview paper (arXiv 2606.31692) confirms expert annotation of synthetic candidate–job pairs; official metric MAP.
+- Protocol committed first (`d3e4fba`), results second (`eb22992`). Components: BM25, MiniLM, ESCO exact, ATSW v1 (Workbook-2 config, production sim60 linker re-run on TalentCLEF text), PPR, and two equal-weight RRF fusions. Nothing fitted on TalentCLEF.
+- Outcome: ATSW 0.604 MAP vs MiniLM 0.842 (10/10 jobs worse); fusing ATSW into MiniLM hurts 9/10 (p = 0.004). Details in findings §6.
+- Deliverables updated: BRUTAL_AUDIT_REPORT (A2, verdict, claims table), SOTA matrix, roadmap item 5, dashboard figure f8.
+- Environment note: ATSW imports need pyarrow; the `Masters-Labeling` venv has torch, sentence-transformers and pyarrow.
