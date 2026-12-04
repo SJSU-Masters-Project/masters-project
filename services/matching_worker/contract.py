@@ -12,6 +12,7 @@ from api.matching_contract import (  # noqa: E402, F401
     DEFAULT_MODEL,
     DEFAULT_SCORING_CONFIG,
     MODEL_SPECS,
+    MODERNBERT_LISTWISE_MODEL,
     RUN_STATUSES,
     SCHEMA_VERSION,
     SourceUnavailable,

@@ -23,6 +23,12 @@ Unavailable or unknown models fail cleanly with `error.code="model_unavailable"`
 - **Provenance**: Records checkpoint filename, SHA-256, `model_type`, `weighted`, `layers`, `bound`, `gate`, `fold`, `seed`, `condition`, and `best_epoch` in `score_runs.model_metadata.provenance`.
 - **Coordinator note**: Registering `gnn_residual_v1` in `backend/api/matching_contract.py` `MODEL_SPECS` is coordinator-owned (Agent 1).
 
+### `modernbert_listwise_v1` (opt-in calibrated cross-encoder)
+- **Architecture**: Listwise-distilled `ModernBERT-base` (`149M`) cross-encoder trained via within-job `Rank-DistiLLM` distillation from `Qwen2.5-7B-Instruct` CheckEval slates and Platt-calibrated on out-of-fold logits.
+- **Activation**: Enabled in the API when `MATCHING_ENABLE_MODERNBERT=true`, in the worker when `MATCHING_MODERNBERT_CHECKPOINT` (or `--modernbert-checkpoint`) points to a local checkpoint directory containing `model.safetensors`, `config.json`, and optional `platt_calibrator.json`, and in the CareerMatch UI when `VITE_MATCHING_MODERNBERT=true`.
+- **Score type**: `calibrated_probability` (Platt sigmoid in `(0, 1)`). Scores `(job_text, candidate_text)` in the trained asymmetric order for both candidate-scoped and employer job-scoped runs.
+- **Provenance**: Records the exact `model.safetensors` SHA-256 and Platt calibration parameters in `score_runs.model_metadata.provenance`.
+
 ## Setup
 
 Create a dedicated worker virtual environment (separate from Django's lightweight requirements):
@@ -72,6 +78,10 @@ PYTHONPATH=. python -m services.matching_worker --poll-interval 2.0
 | `MATCHING_GNN_ESCO_PATH` | unset | Optional path to ESCO `skills.jsonl` vocabulary |
 | `MATCHING_GNN_TAGGER_DIR` | unset | Optional directory with `jobbert_skill_extraction` and `jobbert_knowledge_extraction` |
 | `MATCHING_GNN_EXPLAINER_EPOCHS` | `60` | PyG `GNNExplainer` optimization epochs per pair |
+| `MATCHING_MODERNBERT_CHECKPOINT` | unset | Optional local directory containing the listwise-distilled ModernBERT checkpoint |
+| `MATCHING_MODERNBERT_MAX_LENGTH` | `1024` | Max sequence length for ModernBERT `(job, candidate)` pair tokenization |
+| `MATCHING_MODERNBERT_BATCH_SIZE` | `8` | Inference batch size for ModernBERT cross-encoder |
+| `MATCHING_MODERNBERT_DEVICE` | auto | PyTorch device (`auto` picks `mps`/`cuda`/`cpu`) |
 
 ## Running Tests
 

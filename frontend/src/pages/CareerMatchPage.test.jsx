@@ -399,3 +399,41 @@ it('toggles saved jobs and filters the Saved jobs tab without losing candidate i
     expect(container.textContent).toContain('Role a')
     expect(container.textContent).not.toContain('Role b')
 })
+
+it('supports opt-in ModernBERT listwise calibrated model selection', async () => {
+    const mbModel = {
+        name: 'modernbert_listwise_v1',
+        score_type: 'calibrated_probability',
+        checkpoint: 'answerdotai/ModernBERT-base (listwise-distilled)',
+        revision: '76ac9c4b',
+    }
+    const posted = []
+    let runRequested = false
+    mocks.api.mockImplementation((path, options) => {
+        if (path === '/profiles/me') return Promise.resolve({ sections: [] })
+        if (path === '/me/matching-runs' && options?.method === 'POST') {
+            posted.push(options.body)
+            runRequested = true
+            return Promise.resolve({ run_id: 'mb-run-1', status: 'requested', model: mbModel })
+        }
+        if (path === '/me/matching-runs/mb-run-1') return Promise.resolve({ status: 'done', model: mbModel })
+        if (path === '/me/matches') {
+            if (!runRequested) return Promise.resolve({ run_id: null, status: 'not_run', model: null, items: [], total: 0 })
+            return Promise.resolve(results([match('m1', 1, 0.8123)], { run_id: 'mb-run-1', model: mbModel }))
+        }
+        throw Error(path)
+    })
+    await act(async () => root.render(<CareerMatchPage modernbertEnabled />))
+    const modelSelect = container.querySelector('select[aria-label="Scoring model"]')
+    expect(modelSelect).toBeTruthy()
+    await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(modelSelect, 'modernbert_listwise_v1')
+        modelSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await click('Find matches')
+    expect(posted).toEqual([{ model: 'modernbert_listwise_v1' }])
+    await act(async () => vi.advanceTimersByTimeAsync(1))
+    expect(container.textContent).toContain('modernbert_listwise_v1')
+    expect(container.textContent).toContain('calibrated_probability')
+    expect(container.textContent).toContain('0.8123')
+})

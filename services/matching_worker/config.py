@@ -35,6 +35,11 @@ class WorkerConfig:
     gnn_esco_path: str | None = None
     gnn_tagger_dir: str | None = None
     gnn_explainer_epochs: int = 60
+    # Optional listwise-distilled ModernBERT cross-encoder configuration
+    modernbert_checkpoint_path: str | None = None
+    modernbert_max_length: int = 1024
+    modernbert_batch_size: int = 8
+    modernbert_device: str | None = None
 
     @classmethod
     def from_env(cls) -> "WorkerConfig":
@@ -62,6 +67,10 @@ class WorkerConfig:
             gnn_esco_path=os.environ.get("MATCHING_GNN_ESCO_PATH") or None,
             gnn_tagger_dir=os.environ.get("MATCHING_GNN_TAGGER_DIR") or None,
             gnn_explainer_epochs=int(os.environ.get("MATCHING_GNN_EXPLAINER_EPOCHS", "60")),
+            modernbert_checkpoint_path=os.environ.get("MATCHING_MODERNBERT_CHECKPOINT") or None,
+            modernbert_max_length=int(os.environ.get("MATCHING_MODERNBERT_MAX_LENGTH", "1024")),
+            modernbert_batch_size=int(os.environ.get("MATCHING_MODERNBERT_BATCH_SIZE", "8")),
+            modernbert_device=os.environ.get("MATCHING_MODERNBERT_DEVICE") or None,
         )
 
     def scoring_config_dict(self) -> dict:

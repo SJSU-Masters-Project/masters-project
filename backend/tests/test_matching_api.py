@@ -950,6 +950,25 @@ def test_experimental_gnn_is_explicitly_opted_in_and_has_pinned_identity(api, db
     )
 
 
+def test_modernbert_listwise_is_explicitly_opted_in_with_calibrated_metadata(api, db, monkeypatch):
+    cand = _ensure_user(api, CANDIDATE_A, "candidate")
+    _seed_profile_and_resume(db, cand)
+    disabled = api.post(
+        "/api/v1/me/matching-runs", {"model": "modernbert_listwise_v1"}, format="json"
+    )
+    assert disabled.status_code == 400
+    monkeypatch.setenv("MATCHING_ENABLE_MODERNBERT", "true")
+    response = api.post(
+        "/api/v1/me/matching-runs", {"model": "modernbert_listwise_v1"}, format="json"
+    )
+    assert response.status_code == 202
+    meta = response.json()["model"]
+    assert meta["name"] == "modernbert_listwise_v1"
+    assert meta["score_type"] == "calibrated_probability"
+    assert meta["provenance"]["distillation"] == "listwise_rank_distillm_10k"
+    assert meta["provenance"]["calibration"] == "platt_sigmoid"
+
+
 def test_graph_path_quotes_are_validated_before_returning_an_explanation(api, db):
     cand = _ensure_user(api, CANDIDATE_A, "candidate")
     profile, resume = _seed_profile_and_resume(db, cand)

@@ -11,6 +11,7 @@ import os
 SCHEMA_VERSION = "matching.v1"
 DEFAULT_MODEL = "minilm_cosine_v1"
 EXPERIMENTAL_GNN_MODEL = "gnn_residual_v1"
+MODERNBERT_LISTWISE_MODEL = "modernbert_listwise_v1"
 EXPERIMENTAL_GNN_SPEC = {
     "name": EXPERIMENTAL_GNN_MODEL,
     "checkpoint": "fold0-s295-mentions.pt",
@@ -23,6 +24,18 @@ EXPERIMENTAL_GNN_SPEC = {
         "fold": 0,
         "seed": 295,
         "condition": "mentions",
+    },
+}
+MODERNBERT_LISTWISE_SPEC = {
+    "name": MODERNBERT_LISTWISE_MODEL,
+    "checkpoint": "answerdotai/ModernBERT-base (listwise-distilled)",
+    "revision": "76ac9c4baf0a3902557576888f0d514e633b3c4f",
+    "score_type": "calibrated_probability",
+    "provenance": {
+        "checkpoint_sha256": "76ac9c4baf0a3902557576888f0d514e633b3c4f9aed38645539edef0e13144e",
+        "teacher": "Qwen/Qwen2.5-7B-Instruct",
+        "distillation": "listwise_rank_distillm_10k",
+        "calibration": "platt_sigmoid",
     },
 }
 RUN_STATUSES = ("requested", "running", "done", "failed")
@@ -80,6 +93,11 @@ def model_metadata(name=DEFAULT_MODEL):
         and os.environ.get("MATCHING_ENABLE_EXPERIMENTAL_GNN", "").lower() == "true"
     ):
         return json.loads(json.dumps(EXPERIMENTAL_GNN_SPEC))
+    if (
+        name == MODERNBERT_LISTWISE_MODEL
+        and os.environ.get("MATCHING_ENABLE_MODERNBERT", "").lower() == "true"
+    ):
+        return json.loads(json.dumps(MODERNBERT_LISTWISE_SPEC))
     if name not in MODEL_SPECS:
         raise ValueError("model_unavailable")
     return dict(MODEL_SPECS[name])

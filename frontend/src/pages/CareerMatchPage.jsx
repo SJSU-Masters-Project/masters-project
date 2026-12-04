@@ -17,6 +17,8 @@ const MAX_RESUME_BYTES = 5 * 1024 * 1024
 const DEFAULT_MODEL = 'minilm_cosine_v1'
 const EXPERIMENTAL_GNN_MODEL = 'gnn_residual_v1'
 const EXPERIMENTAL_GNN_ENABLED = import.meta.env.VITE_MATCHING_EXPERIMENTAL_GNN === 'true'
+const MODERNBERT_MODEL = 'modernbert_listwise_v1'
+const MODERNBERT_ENABLED = import.meta.env.VITE_MATCHING_MODERNBERT === 'true'
 const RESUME_ACCEPT = '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const NETWORK_ERR_RE = /failed to fetch|load failed|networkerror|network request failed/i
 
@@ -176,12 +178,22 @@ function Explanation({ data }) {
     )
 }
 
-export default function CareerMatchPage({ experimentalGnnEnabled = EXPERIMENTAL_GNN_ENABLED } = {}) {
+export default function CareerMatchPage({
+    experimentalGnnEnabled = EXPERIMENTAL_GNN_ENABLED,
+    modernbertEnabled = MODERNBERT_ENABLED,
+} = {}) {
     const session = useSession()
-    return <CareerMatchContent key={session.user?.id || 'signed-out'} session={session} experimentalGnnEnabled={experimentalGnnEnabled} />
+    return (
+        <CareerMatchContent
+            key={session.user?.id || 'signed-out'}
+            session={session}
+            experimentalGnnEnabled={experimentalGnnEnabled}
+            modernbertEnabled={modernbertEnabled}
+        />
+    )
 }
 
-function CareerMatchContent({ session, experimentalGnnEnabled }) {
+function CareerMatchContent({ session, experimentalGnnEnabled, modernbertEnabled }) {
     const { user, isLoggedIn, isCandidate } = session
     const [profile, setProfile] = useState(null)
     const [profileError, setProfileError] = useState(null)
@@ -502,7 +514,7 @@ function CareerMatchContent({ session, experimentalGnnEnabled }) {
                                     <p className={styles.panelSub}>Server-ranked suggestions, not automated hiring decisions.</p>
                                 </div>
                                 <div className={styles.jobActions}>
-                                    {experimentalGnnEnabled && (
+                                    {(experimentalGnnEnabled || modernbertEnabled) && (
                                         <select
                                             className={styles.select}
                                             value={selectedModel}
@@ -511,7 +523,12 @@ function CareerMatchContent({ session, experimentalGnnEnabled }) {
                                             disabled={requesting || ['requested', 'running'].includes(runStatus)}
                                         >
                                             <option value={DEFAULT_MODEL}>MiniLM cosine (default)</option>
-                                            <option value={EXPERIMENTAL_GNN_MODEL}>GNN residual (experimental)</option>
+                                            {modernbertEnabled && (
+                                                <option value={MODERNBERT_MODEL}>ModernBERT listwise (calibrated)</option>
+                                            )}
+                                            {experimentalGnnEnabled && (
+                                                <option value={EXPERIMENTAL_GNN_MODEL}>GNN residual (experimental)</option>
+                                            )}
                                         </select>
                                     )}
                                     <button

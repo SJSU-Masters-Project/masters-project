@@ -78,6 +78,14 @@ class MatchingWorker:
                 )
 
                 registry[GNN_MODEL_KEY] = GNNResidualScorer(config, minilm_scorer=minilm)
+            if (
+                config.modernbert_checkpoint_path
+                and (Path(config.modernbert_checkpoint_path) / "model.safetensors").is_file()
+            ):
+                from services.matching_worker.modernbert import ModernBERTListwiseScorer
+
+                mb_scorer = ModernBERTListwiseScorer(config)
+                registry[mb_scorer.model_key] = mb_scorer
             self.scorers = registry
 
     def process_next_run(self) -> dict | None:
@@ -354,7 +362,10 @@ class MatchingWorker:
                     extra_explanations.append(e_list[0])
             else:
                 cand_texts = [cs["text"] for _, cs in cand_entries]
-                raw_scores = scorer.score_jobs(job_source["text"], cand_texts)
+                if hasattr(scorer, "score_candidates"):
+                    raw_scores = scorer.score_candidates(job_source["text"], cand_texts)
+                else:
+                    raw_scores = scorer.score_jobs(job_source["text"], cand_texts)
 
             for val in raw_scores:
                 if not isinstance(val, (int, float)) or not math.isfinite(float(val)):

@@ -78,6 +78,24 @@ def build_parser() -> argparse.ArgumentParser:
         help="PyG GNNExplainer optimization epochs per pair (P1).",
     )
     parser.add_argument(
+        "--modernbert-checkpoint",
+        type=str,
+        default=None,
+        help="Optional local directory containing the listwise-distilled ModernBERT checkpoint.",
+    )
+    parser.add_argument(
+        "--modernbert-max-length",
+        type=int,
+        default=None,
+        help="Maximum sequence length for ModernBERT pair tokenization (default 1024).",
+    )
+    parser.add_argument(
+        "--modernbert-device",
+        type=str,
+        default=None,
+        help="Torch device for ModernBERT inference (auto, mps, cuda, cpu).",
+    )
+    parser.add_argument(
         "--log-level",
         type=str,
         default="INFO",
@@ -117,6 +135,12 @@ def main(argv: list[str] | None = None) -> int:
         overrides["gnn_tagger_dir"] = args.gnn_tagger_dir
     if args.gnn_explainer_epochs is not None:
         overrides["gnn_explainer_epochs"] = args.gnn_explainer_epochs
+    if args.modernbert_checkpoint is not None:
+        overrides["modernbert_checkpoint_path"] = args.modernbert_checkpoint
+    if args.modernbert_max_length is not None:
+        overrides["modernbert_max_length"] = args.modernbert_max_length
+    if args.modernbert_device is not None:
+        overrides["modernbert_device"] = args.modernbert_device
     if overrides:
         config = replace(config, **overrides)
 
