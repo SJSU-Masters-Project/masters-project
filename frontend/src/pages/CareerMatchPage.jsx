@@ -44,20 +44,55 @@ export function formatScore(score) {
 
 function ModelIdentity({ model }) {
     if (!model) return null
+    const isCalibrated = model.score_type === 'calibrated_probability' || model.name === MODERNBERT_MODEL
+    const isExperimental = Boolean(model.experimental)
+    const badgeClass = isCalibrated
+        ? `${styles.modelBadge} ${styles.modelBadgeCalibrated}`
+        : isExperimental
+          ? `${styles.modelBadge} ${styles.modelBadgeExperimental}`
+          : styles.modelBadge
+    const badgeText = isCalibrated
+        ? 'Calibrated Cross-Encoder'
+        : isExperimental
+          ? 'Experimental GNN'
+          : 'Bi-Encoder Baseline'
+    const headline = isCalibrated
+        ? 'ModernBERT-base (149M) · Listwise Distilled & Platt Calibrated'
+        : isExperimental
+          ? 'Heterogeneous GraphSAGE Residual Scorer'
+          : 'Frozen all-MiniLM-L6-v2 Cosine Similarity (Uncalibrated)'
+    const shortRev = model.revision ? model.revision.slice(0, 12) : null
     return (
-        <p className={styles.footnote}>
-            Model: {model.name} · Score type: {model.score_type}
-            {model.checkpoint ? ` · Checkpoint: ${model.checkpoint}` : ''}
-            {model.revision ? ` · Revision: ${model.revision}` : ''}
-            {model.experimental ? ' · Experimental' : ''}
-        </p>
+        <div className={`${styles.modelBanner} ${isCalibrated ? styles.modelBannerCalibrated : ''}`}>
+            <div className={styles.modelBannerTop}>
+                <span className={badgeClass}>{badgeText}</span>
+                <span className={styles.modelTitle}>{headline}</span>
+            </div>
+            {isCalibrated && (
+                <div className={styles.modelPills}>
+                    <span className={styles.modelPill}>Teacher: Qwen2.5-7B CheckEval (10k listwise slates)</span>
+                    <span className={styles.modelPill}>Platt Calibrated Probability</span>
+                    <span className={styles.modelPill}>1,024-tok Full Body · No Demographic Headers</span>
+                    {shortRev && <span className={styles.modelPill}>SHA: {shortRev}</span>}
+                </div>
+            )}
+            <p className={styles.modelMetaLine}>
+                Model: {model.name} · Score type: {model.score_type}
+                {model.checkpoint ? ` · Checkpoint: ${model.checkpoint}` : ''}
+                {model.revision ? ` · Revision: ${model.revision}` : ''}
+                {model.experimental ? ' · Experimental' : ''}
+            </p>
+        </div>
     )
 }
 
-function JobCard({ item, saved, onToggleSave, onViewFit }) {
+function JobCard({ item, scoreType, saved, onToggleSave, onViewFit }) {
     const { job, rank, score } = item
     const hasScore = typeof score === 'number' && Number.isFinite(score)
+    const isCalibrated = scoreType === 'calibrated_probability'
     const jobSkills = Array.isArray(job.skills) ? job.skills : []
+    const evStatus = item.evidence_status || 'unavailable'
+    const evReady = evStatus === 'ready'
     return (
         <article className={styles.job}>
             <div className={styles.jobTop}>
@@ -73,8 +108,11 @@ function JobCard({ item, saved, onToggleSave, onViewFit }) {
                         <p className={styles.jobMeta}>{employmentLabel(job.employment_type)}</p>
                     </div>
                 </div>
-                <span className={`${styles.score} ${hasScore ? '' : styles.scoreNone}`}>
+                <span
+                    className={`${styles.score} ${!hasScore ? styles.scoreNone : isCalibrated ? styles.scoreCalibrated : ''}`}
+                >
                     Rank {rank} · Score {formatScore(score)}
+                    {hasScore && isCalibrated ? ` (${(score * 100).toFixed(1)}% fit prob.)` : ''}
                 </span>
             </div>
             {jobSkills.length > 0 && (
@@ -88,7 +126,11 @@ function JobCard({ item, saved, onToggleSave, onViewFit }) {
                 </div>
             )}
             <div className={styles.jobBottom}>
-                <p className={styles.why}>Evidence: {item.evidence_status?.replaceAll('_', ' ') || 'unavailable'}</p>
+                <p className={styles.why}>
+                    <span className={evReady ? styles.evidenceReady : styles.evidenceNone}>
+                        Evidence: {evStatus.replaceAll('_', ' ')}
+                    </span>
+                </p>
                 <div className={styles.jobActions}>
                     <button type="button" className="btn outlined small" onClick={() => onToggleSave(job.id)} aria-pressed={saved}>
                         <Heart size={14} aria-hidden="true" fill={saved ? 'currentColor' : 'none'} /> {saved ? 'Saved' : 'Save'}
@@ -513,27 +555,30 @@ function CareerMatchContent({ session, experimentalGnnEnabled, modernbertEnabled
                                     <h2 className={styles.panelTitle}>Opportunities for you</h2>
                                     <p className={styles.panelSub}>Server-ranked suggestions, not automated hiring decisions.</p>
                                 </div>
-                                <div className={styles.jobActions}>
+                                <div className={styles.modelSwitcher}>
                                     {(experimentalGnnEnabled || modernbertEnabled) && (
-                                        <select
-                                            className={styles.select}
-                                            value={selectedModel}
-                                            onChange={(e) => setSelectedModel(e.target.value)}
-                                            aria-label="Scoring model"
-                                            disabled={requesting || ['requested', 'running'].includes(runStatus)}
-                                        >
-                                            <option value={DEFAULT_MODEL}>MiniLM cosine (default)</option>
-                                            {modernbertEnabled && (
-                                                <option value={MODERNBERT_MODEL}>ModernBERT listwise (calibrated)</option>
-                                            )}
-                                            {experimentalGnnEnabled && (
-                                                <option value={EXPERIMENTAL_GNN_MODEL}>GNN residual (experimental)</option>
-                                            )}
-                                        </select>
+                                        <>
+                                            <span className={styles.modelSwitcherLabel}>Ranker:</span>
+                                            <select
+                                                className={styles.select}
+                                                value={selectedModel}
+                                                onChange={(e) => setSelectedModel(e.target.value)}
+                                                aria-label="Scoring model"
+                                                disabled={requesting || ['requested', 'running'].includes(runStatus)}
+                                            >
+                                                <option value={DEFAULT_MODEL}>MiniLM cosine (default)</option>
+                                                {modernbertEnabled && (
+                                                    <option value={MODERNBERT_MODEL}>ModernBERT listwise (calibrated)</option>
+                                                )}
+                                                {experimentalGnnEnabled && (
+                                                    <option value={EXPERIMENTAL_GNN_MODEL}>GNN residual (experimental)</option>
+                                                )}
+                                            </select>
+                                        </>
                                     )}
                                     <button
                                         type="button"
-                                        className={styles.linkBtn}
+                                        className="btn outlined small"
                                         onClick={requestMatches}
                                         disabled={requesting || ['requested', 'running'].includes(runStatus)}
                                     >
@@ -643,6 +688,7 @@ function CareerMatchContent({ session, experimentalGnnEnabled, modernbertEnabled
                                             <JobCard
                                                 key={item.job.id}
                                                 item={item}
+                                                scoreType={model?.score_type}
                                                 saved={saved.has(item.job.id)}
                                                 onToggleSave={toggleSave}
                                                 onViewFit={(job) => {
