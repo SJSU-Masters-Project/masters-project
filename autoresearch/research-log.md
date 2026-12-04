@@ -10,3 +10,10 @@
   - `run_005`: `MiniLM + ATSW-5D` (5-fold job-grouped CV logit) -> `nDCG@10 = 0.8515` (`+0.0129`, `p = 0.156`)
 - Synthesized the 2023–2026 peer-reviewed literature blueprint into `literature/survey.md` (strictly filtering out blog/unknown URLs; keeping verified ACL/EMNLP/WWW/SIGIR/CIKM/ECIR/RecSys/CLEF references).
 - Queued local Apple Silicon MPS inner loops (`H1a` TaxoBell Gaussian Box Embeddings, `H1b` 8-D Orthogonal ATSW + Eligibility Deltas, `H3-local` F1/F2/F3 Neuro-Symbolic Fusion) and prepared the single-GPU Colab Pro L4 3-experiment notebook (`H2-colab`).
+
+## 2026-12-03 — Outer Loop #4: Brutal adversarial audit (protocol `ade02e9`)
+- Locked protocol `experiments/BA_brutal_audit/protocol.md` before computing any audit number.
+- Reproduction gate: 13/13 sealed-test nDCG@10 values recomputed exactly from saved predictions.
+- Ran A1 (floors, full pool), A2 (label cues, 40-pair disagreement), A3 (verified SOTA matrix, ESCO PageRank baseline), A4 (per-job deltas, leakage, winner's curse), A5 (Platt/temperature/isotonic + Murphy), A6 (DA + reverse direction), A7 (MPS latency of exact architectures), A8 (within-job shortcut correlations), A9 (CheckEval structure, 100-link manual audit).
+- Direction: PIVOT. The symbolic-fusion claims do not survive; the distillation result does. Next work needs human labels (TalentCLEF) and saved CE weights.
+- Blocked: TalentCLEF TaskA data and Colab checkpoints are not on disk (downloads need user approval).

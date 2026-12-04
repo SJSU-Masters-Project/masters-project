@@ -1,9 +1,9 @@
 project: neuro-symbolic-atsw-djinni
 branch: dpgnn/coordinator
 sealed_test_status: EXECUTED_ONCE (479 pairs, 40 unseen jobs, 33 evaluable, 145 positives; protocol commit afa37a7)
-current_phase: completed_and_ready_for_reporting
+current_phase: brutal_audit_completed_pivot_to_human_labels
 inner_loop_count: 18
-outer_loop_count: 3
+outer_loop_count: 4
 best_dev_ndcg_at_10: 0.9409
 best_dev_pr_auc: 0.7173
 best_taxobell_heldout_mrr: 0.4390
@@ -37,4 +37,19 @@ artifacts:
   sealed_test_report: "research/2026-12-03/colab_l4_results/exp3b_sealed_test_report.json"
   progress_report: "autoresearch/to_human/progress_report_02.html"
   team_handoff: "autoresearch/to_human/HIMANSHU_295A_CONTRIBUTION_HANDOFF.md"
-last_updated: "2026-12-03T21:13:00-08:00"
+last_updated: "2026-12-03T23:30:00-08:00"
+brutal_audit:
+  protocol_commit: ade02e9
+  report: "autoresearch/to_human/BRUTAL_AUDIT_REPORT.md"
+  reproduction_gate: PASSED_13_of_13_exact
+  random_floor_ndcg10: {dev: 0.667, test: 0.590}
+  verdicts:
+    distillation_10k: HOLDS
+    atsw_lift_atop_ce: DEV_ONLY_NOT_REPLICATED_TEST_9help_10hurt
+    atsw_calibration: WITHDRAWN_platt_on_mb10k_beats_fusion
+    sim60_linker_wrong_rate: 0.29
+    esco_ppr_ties_atsw_on_test: true
+  blocked_on_user:
+    - "download TalentCLEF 2026 TaskA (Zenodo) for human-label evaluation"
+    - "recover Colab cross-encoder checkpoints (only config/tokenizer saved)"
+next_direction: PIVOT_to_human_labels_and_linker_fix

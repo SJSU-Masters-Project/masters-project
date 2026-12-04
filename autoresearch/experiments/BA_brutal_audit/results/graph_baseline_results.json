@@ -1,0 +1,30 @@
+{
+ "graph": {
+  "nodes": 13939,
+  "undirected_edges": 6460
+ },
+ "dev": {
+  "PPR_ESCO_standalone": 0.750968653584003,
+  "MB10k": 0.9053118858776678,
+  "MB10k+PPR_LogReg": 0.9136809887588904,
+  "fused_vs_MB10k": {
+   "mean_diff": 0.008369102881222557,
+   "p": 0.0888911108889111,
+   "help": 8,
+   "hurt": 4
+  },
+  "zero_vector_pairs": 149
+ },
+ "test": {
+  "PPR_ESCO_standalone": 0.7573361769852062,
+  "MB10k": 0.897531033609971,
+  "MB10k+PPR_LogReg": 0.9121036588740997,
+  "fused_vs_MB10k": {
+   "mean_diff": 0.01457262526412861,
+   "p": 0.2823717628237176,
+   "help": 10,
+   "hurt": 4
+  },
+  "zero_vector_pairs": 35
+ }
+}

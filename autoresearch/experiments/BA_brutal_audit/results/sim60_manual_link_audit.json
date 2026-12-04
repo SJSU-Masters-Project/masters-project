@@ -1,0 +1,721 @@
+{
+ "summary": {
+  "counts": {
+   "correct": 40,
+   "partial": 25,
+   "unjudgeable_no_quote": 8,
+   "wrong": 27
+  },
+  "judged": 92,
+  "wrong_rate": 0.29347826086956524,
+  "wrong_wilson95": [
+   0.21021583127441634,
+   0.39329663095492884
+  ],
+  "wrong_or_partial_rate": 0.5652173913043478,
+  "annotator": "single annotator (Claude, LLM) \u2014 not human; treat as indicative",
+  "sampling": "100 unique (side, quote, ESCO label) links, random.seed(295), from 10,915 unique links"
+ },
+ "links": [
+  {
+   "i": 0,
+   "side": "can",
+   "quote": "attentive to details",
+   "esco_label": "attend to detail",
+   "judgment": "correct"
+  },
+  {
+   "i": 1,
+   "side": "can",
+   "quote": "organizing necessary repairs",
+   "esco_label": "arrange equipment repairs",
+   "judgment": "correct"
+  },
+  {
+   "i": 2,
+   "side": "can",
+   "quote": "conduct training",
+   "esco_label": "participate in training sessions",
+   "judgment": "partial"
+  },
+  {
+   "i": 3,
+   "side": "job",
+   "quote": "",
+   "esco_label": "Oracle WebLogic",
+   "judgment": "unjudgeable_no_quote"
+  },
+  {
+   "i": 4,
+   "side": "job",
+   "quote": "",
+   "esco_label": "write specifications",
+   "judgment": "unjudgeable_no_quote"
+  },
+  {
+   "i": 5,
+   "side": "can",
+   "quote": "planned",
+   "esco_label": "plan",
+   "judgment": "wrong"
+  },
+  {
+   "i": 6,
+   "side": "can",
+   "quote": "Design and development of systems",
+   "esco_label": "system design",
+   "judgment": "correct"
+  },
+  {
+   "i": 7,
+   "side": "can",
+   "quote": "Working on personal projects",
+   "esco_label": "carry out project activities",
+   "judgment": "partial"
+  },
+  {
+   "i": 8,
+   "side": "can",
+   "quote": "Tracking",
+   "esco_label": "tracking principles",
+   "judgment": "wrong"
+  },
+  {
+   "i": 9,
+   "side": "can",
+   "quote": "Create vision",
+   "esco_label": "take artistic vision into account",
+   "judgment": "wrong"
+  },
+  {
+   "i": 10,
+   "side": "can",
+   "quote": "Sales and operation planning",
+   "esco_label": "sales strategies",
+   "judgment": "partial"
+  },
+  {
+   "i": 11,
+   "side": "can",
+   "quote": "Source Control",
+   "esco_label": "tools for software configuration management",
+   "judgment": "correct"
+  },
+  {
+   "i": 12,
+   "side": "can",
+   "quote": "certain e-commerce brands' products",
+   "esco_label": "perform brand analysis",
+   "judgment": "wrong"
+  },
+  {
+   "i": 13,
+   "side": "can",
+   "quote": "Work on interesting projects",
+   "esco_label": "carry out project activities",
+   "judgment": "wrong"
+  },
+  {
+   "i": 14,
+   "side": "can",
+   "quote": "finding the best roles",
+   "esco_label": "adapt to acting roles",
+   "judgment": "wrong"
+  },
+  {
+   "i": 15,
+   "side": "can",
+   "quote": "Creation of functional/non-functional requirements",
+   "esco_label": "define technical requirements",
+   "judgment": "correct"
+  },
+  {
+   "i": 16,
+   "side": "can",
+   "quote": "Stocking kitchen supplies",
+   "esco_label": "store kitchen supplies",
+   "judgment": "correct"
+  },
+  {
+   "i": 17,
+   "side": "can",
+   "quote": "hardware projects",
+   "esco_label": "design hardware",
+   "judgment": "partial"
+  },
+  {
+   "i": 18,
+   "side": "can",
+   "quote": "protected",
+   "esco_label": "protect game",
+   "judgment": "wrong"
+  },
+  {
+   "i": 19,
+   "side": "can",
+   "quote": "Preparing sales proposals/commercial offers;",
+   "esco_label": "sales strategies",
+   "judgment": "partial"
+  },
+  {
+   "i": 20,
+   "side": "job",
+   "quote": "",
+   "esco_label": "audit techniques",
+   "judgment": "unjudgeable_no_quote"
+  },
+  {
+   "i": 21,
+   "side": "can",
+   "quote": "ensure control over the proper integration of art resources;",
+   "esco_label": "organise resources for artistic production",
+   "judgment": "wrong"
+  },
+  {
+   "i": 22,
+   "side": "can",
+   "quote": "BaaS communication",
+   "esco_label": "business communication",
+   "judgment": "wrong"
+  },
+  {
+   "i": 23,
+   "side": "can",
+   "quote": "Confluence",
+   "esco_label": "use online tools to collaborate",
+   "judgment": "partial"
+  },
+  {
+   "i": 24,
+   "side": "can",
+   "quote": "solving non-trivial problems",
+   "esco_label": "solve problems",
+   "judgment": "correct"
+  },
+  {
+   "i": 25,
+   "side": "can",
+   "quote": "Interviewing,",
+   "esco_label": "interview people",
+   "judgment": "correct"
+  },
+  {
+   "i": 26,
+   "side": "can",
+   "quote": "coordination with team members",
+   "esco_label": "manage teamwork",
+   "judgment": "partial"
+  },
+  {
+   "i": 27,
+   "side": "can",
+   "quote": "analytical reports",
+   "esco_label": "report analysis results",
+   "judgment": "correct"
+  },
+  {
+   "i": 28,
+   "side": "can",
+   "quote": "Smart City",
+   "esco_label": "smart city features",
+   "judgment": "correct"
+  },
+  {
+   "i": 29,
+   "side": "can",
+   "quote": "Implementation of loyalty program",
+   "esco_label": "process loyalty schemes",
+   "judgment": "correct"
+  },
+  {
+   "i": 30,
+   "side": "can",
+   "quote": "Enterprise ERP",
+   "esco_label": "manage standard enterprise resource planning system",
+   "judgment": "correct"
+  },
+  {
+   "i": 31,
+   "side": "can",
+   "quote": "Teamwork",
+   "esco_label": "manage teamwork",
+   "judgment": "partial"
+  },
+  {
+   "i": 32,
+   "side": "can",
+   "quote": "Drafted agreements",
+   "esco_label": "draft legislation",
+   "judgment": "wrong"
+  },
+  {
+   "i": 33,
+   "side": "can",
+   "quote": "web programming",
+   "esco_label": "web programming",
+   "judgment": "correct"
+  },
+  {
+   "i": 34,
+   "side": "can",
+   "quote": "order management systems",
+   "esco_label": "process customer orders",
+   "judgment": "partial"
+  },
+  {
+   "i": 35,
+   "side": "can",
+   "quote": "are priorities",
+   "esco_label": "adjust priorities",
+   "judgment": "wrong"
+  },
+  {
+   "i": 36,
+   "side": "can",
+   "quote": "building complex products",
+   "esco_label": "develop new products",
+   "judgment": "partial"
+  },
+  {
+   "i": 37,
+   "side": "can",
+   "quote": "TCP communication",
+   "esco_label": "ICT communications protocols",
+   "judgment": "correct"
+  },
+  {
+   "i": 38,
+   "side": "can",
+   "quote": "Managed projects",
+   "esco_label": "project management",
+   "judgment": "correct"
+  },
+  {
+   "i": 39,
+   "side": "can",
+   "quote": "Analyzed market trends and competitors",
+   "esco_label": "market research",
+   "judgment": "correct"
+  },
+  {
+   "i": 40,
+   "side": "can",
+   "quote": "performance reviews",
+   "esco_label": "provide performance feedback",
+   "judgment": "partial"
+  },
+  {
+   "i": 41,
+   "side": "can",
+   "quote": "ensure alignment",
+   "esco_label": "align components",
+   "judgment": "wrong"
+  },
+  {
+   "i": 42,
+   "side": "can",
+   "quote": "Leads and manages requirements gathering and analysis activities",
+   "esco_label": "lead technology development of an organisation",
+   "judgment": "wrong"
+  },
+  {
+   "i": 43,
+   "side": "can",
+   "quote": "Responding to customer queries in a timely and accurate way",
+   "esco_label": "respond to customers' inquiries",
+   "judgment": "correct"
+  },
+  {
+   "i": 44,
+   "side": "can",
+   "quote": "develop new relationships with potential clients",
+   "esco_label": "maintain relationship with customers",
+   "judgment": "partial"
+  },
+  {
+   "i": 45,
+   "side": "can",
+   "quote": "Android platform",
+   "esco_label": "Android (mobile operating systems)",
+   "judgment": "correct"
+  },
+  {
+   "i": 46,
+   "side": "can",
+   "quote": "training and mentoring new members of staff",
+   "esco_label": "provide mentorship",
+   "judgment": "correct"
+  },
+  {
+   "i": 47,
+   "side": "can",
+   "quote": "preventive activities",
+   "esco_label": "identify preventive actions",
+   "judgment": "partial"
+  },
+  {
+   "i": 48,
+   "side": "can",
+   "quote": "to test results -",
+   "esco_label": "test procedures",
+   "judgment": "wrong"
+  },
+  {
+   "i": 49,
+   "side": "can",
+   "quote": "Transfer",
+   "esco_label": "transfer stock",
+   "judgment": "wrong"
+  },
+  {
+   "i": 50,
+   "side": "can",
+   "quote": "app",
+   "esco_label": "iOS",
+   "judgment": "wrong"
+  },
+  {
+   "i": 51,
+   "side": "can",
+   "quote": "share information about status of product quality and testing results",
+   "esco_label": "inspect quality of products",
+   "judgment": "wrong"
+  },
+  {
+   "i": 52,
+   "side": "can",
+   "quote": "certification audits",
+   "esco_label": "perform quality audits",
+   "judgment": "correct"
+  },
+  {
+   "i": 53,
+   "side": "can",
+   "quote": "Physical network maintenance",
+   "esco_label": "ensure equipment maintenance",
+   "judgment": "partial"
+  },
+  {
+   "i": 54,
+   "side": "can",
+   "quote": "overall network infrastructure;",
+   "esco_label": "network engineering",
+   "judgment": "correct"
+  },
+  {
+   "i": 55,
+   "side": "can",
+   "quote": "Accounts",
+   "esco_label": "manage accounts",
+   "judgment": "partial"
+  },
+  {
+   "i": 56,
+   "side": "can",
+   "quote": "troubleshooting complex issues",
+   "esco_label": "troubleshoot",
+   "judgment": "correct"
+  },
+  {
+   "i": 57,
+   "side": "job",
+   "quote": "",
+   "esco_label": "Chinese",
+   "judgment": "unjudgeable_no_quote"
+  },
+  {
+   "i": 58,
+   "side": "can",
+   "quote": "Design PRO",
+   "esco_label": "design package",
+   "judgment": "wrong"
+  },
+  {
+   "i": 59,
+   "side": "can",
+   "quote": "UX design -",
+   "esco_label": "design process",
+   "judgment": "partial"
+  },
+  {
+   "i": 60,
+   "side": "can",
+   "quote": "Database Management",
+   "esco_label": "database management systems",
+   "judgment": "correct"
+  },
+  {
+   "i": 61,
+   "side": "can",
+   "quote": "coordinating plans, deadlines, requirements and budgets -",
+   "esco_label": "manage budgets",
+   "judgment": "wrong"
+  },
+  {
+   "i": 62,
+   "side": "can",
+   "quote": "Crisis Management",
+   "esco_label": "apply crisis management",
+   "judgment": "correct"
+  },
+  {
+   "i": 63,
+   "side": "can",
+   "quote": "neural networks",
+   "esco_label": "artificial neural networks",
+   "judgment": "correct"
+  },
+  {
+   "i": 64,
+   "side": "can",
+   "quote": "solve challenging problems",
+   "esco_label": "solve problems",
+   "judgment": "correct"
+  },
+  {
+   "i": 65,
+   "side": "can",
+   "quote": "Microsoft Suite",
+   "esco_label": "office software",
+   "judgment": "correct"
+  },
+  {
+   "i": 66,
+   "side": "can",
+   "quote": "processed data",
+   "esco_label": "process data",
+   "judgment": "correct"
+  },
+  {
+   "i": 67,
+   "side": "can",
+   "quote": "check lists",
+   "esco_label": "comply with checklists",
+   "judgment": "partial"
+  },
+  {
+   "i": 68,
+   "side": "can",
+   "quote": "Provided technical assistance",
+   "esco_label": "provide assistive technology",
+   "judgment": "wrong"
+  },
+  {
+   "i": 69,
+   "side": "can",
+   "quote": "production",
+   "esco_label": "production processes",
+   "judgment": "partial"
+  },
+  {
+   "i": 70,
+   "side": "can",
+   "quote": "Build successful brand awareness, rebranding and Go-to-Market Strategy & launch for products -",
+   "esco_label": "brand marketing techniques",
+   "judgment": "correct"
+  },
+  {
+   "i": 71,
+   "side": "can",
+   "quote": "Conversion",
+   "esco_label": "guide conversion",
+   "judgment": "wrong"
+  },
+  {
+   "i": 72,
+   "side": "can",
+   "quote": "Running the workshops and discovery phases",
+   "esco_label": "plan workshop activity",
+   "judgment": "correct"
+  },
+  {
+   "i": 73,
+   "side": "can",
+   "quote": "system design",
+   "esco_label": "system design",
+   "judgment": "correct"
+  },
+  {
+   "i": 74,
+   "side": "can",
+   "quote": "Implementation of introduced innovations",
+   "esco_label": "keep updated on innovations in various business fields",
+   "judgment": "partial"
+  },
+  {
+   "i": 75,
+   "side": "job",
+   "quote": "",
+   "esco_label": "detect flaws in pipeline infrastructure",
+   "judgment": "unjudgeable_no_quote"
+  },
+  {
+   "i": 76,
+   "side": "can",
+   "quote": "working on multiple projects simultaneously",
+   "esco_label": "manage several projects",
+   "judgment": "correct"
+  },
+  {
+   "i": 77,
+   "side": "can",
+   "quote": "Automation infrastructure",
+   "esco_label": "automation technology",
+   "judgment": "correct"
+  },
+  {
+   "i": 78,
+   "side": "job",
+   "quote": "",
+   "esco_label": "present reports",
+   "judgment": "unjudgeable_no_quote"
+  },
+  {
+   "i": 79,
+   "side": "job",
+   "quote": "",
+   "esco_label": "develop interregional collaboration strategies",
+   "judgment": "unjudgeable_no_quote"
+  },
+  {
+   "i": 80,
+   "side": "can",
+   "quote": "interviews",
+   "esco_label": "interview people",
+   "judgment": "correct"
+  },
+  {
+   "i": 81,
+   "side": "can",
+   "quote": "building enterprise software",
+   "esco_label": "design enterprise architecture",
+   "judgment": "partial"
+  },
+  {
+   "i": 82,
+   "side": "can",
+   "quote": "driving innovation",
+   "esco_label": "teach driving theory",
+   "judgment": "wrong"
+  },
+  {
+   "i": 83,
+   "side": "can",
+   "quote": "Attracting the target audience",
+   "esco_label": "meet expectations of target audience",
+   "judgment": "correct"
+  },
+  {
+   "i": 84,
+   "side": "can",
+   "quote": "Rigging",
+   "esco_label": "rigging terminology",
+   "judgment": "wrong"
+  },
+  {
+   "i": 85,
+   "side": "can",
+   "quote": "Software Testing domain",
+   "esco_label": "perform software unit testing",
+   "judgment": "partial"
+  },
+  {
+   "i": 86,
+   "side": "can",
+   "quote": "maximize value delivered",
+   "esco_label": "maximise sales revenues",
+   "judgment": "wrong"
+  },
+  {
+   "i": 87,
+   "side": "can",
+   "quote": "selection and recruitment of suitable Job seekers",
+   "esco_label": "recruit employees",
+   "judgment": "correct"
+  },
+  {
+   "i": 88,
+   "side": "can",
+   "quote": "SQL Automation",
+   "esco_label": "SQL",
+   "judgment": "correct"
+  },
+  {
+   "i": 89,
+   "side": "can",
+   "quote": "print design",
+   "esco_label": "printing techniques",
+   "judgment": "correct"
+  },
+  {
+   "i": 90,
+   "side": "can",
+   "quote": "solve the most difficult tasks",
+   "esco_label": "solve problems",
+   "judgment": "correct"
+  },
+  {
+   "i": 91,
+   "side": "job",
+   "quote": "",
+   "esco_label": "rates of growth assessment",
+   "judgment": "unjudgeable_no_quote"
+  },
+  {
+   "i": 92,
+   "side": "can",
+   "quote": "solving man's daily problems",
+   "esco_label": "solve problems",
+   "judgment": "partial"
+  },
+  {
+   "i": 93,
+   "side": "can",
+   "quote": "Assembler",
+   "esco_label": "assemble machines",
+   "judgment": "wrong"
+  },
+  {
+   "i": 94,
+   "side": "can",
+   "quote": "Linux system administration",
+   "esco_label": "manage administrative systems",
+   "judgment": "partial"
+  },
+  {
+   "i": 95,
+   "side": "can",
+   "quote": "Polish",
+   "esco_label": "Polish",
+   "judgment": "correct"
+  },
+  {
+   "i": 96,
+   "side": "can",
+   "quote": "appraisals",
+   "esco_label": "compile appraisal reports",
+   "judgment": "partial"
+  },
+  {
+   "i": 97,
+   "side": "can",
+   "quote": "sharing information",
+   "esco_label": "provide information",
+   "judgment": "partial"
+  },
+  {
+   "i": 98,
+   "side": "can",
+   "quote": "self-improvement",
+   "esco_label": "provide improvement strategies",
+   "judgment": "wrong"
+  },
+  {
+   "i": 99,
+   "side": "can",
+   "quote": "knowledge and",
+   "esco_label": "business knowledge",
+   "judgment": "wrong"
+  }
+ ]
+}

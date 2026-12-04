@@ -55,3 +55,33 @@
   - Always train HuggingFace cross-encoders with **FP32 master weights + `torch.amp.autocast("cuda", dtype=torch.bfloat16)`** — pure `bf16` weights round AdamW `lr=2e-5` updates to zero (`0.7783` frozen vs `0.8244` FP32 master).
   - Always scale LLM `Yes−No` teacher log-odds (`±15`) via temperature-scaled soft probabilities (`sigmoid(margin / 3.0)`) + pairwise soft ranking BCE rather than raw unscaled MSE (`loss=262`).
   - For KV-prefix-cached multi-question CheckEval scoring, align the split right after a punctuation boundary (`Question:` | ` Does...`) and assert exact token-ID + logit equivalence on batch 0.
+
+---
+
+## 5. Outer Loop #4 — Brutal Adversarial Audit (2026-12-03, protocol `ade02e9`; supersedes parts of §1–4)
+
+Full report: `to_human/BRUTAL_AUDIT_REPORT.md`. Reproduction gate passed (13/13 Test values exact).
+
+- **Holds:** 10k CheckEval distillation is the real result (Test floor-normalized nDCG 0.496 → 0.750 for ModernBERT). H3-2 holds.
+- **Floors:** Dev pools ≤ 6 candidates (nDCG@10 = full-list nDCG); random floor 0.667 Dev / 0.590 Test. Always report floor-normalized gain and CIs.
+- **ATSW-on-top-of-CE does not replicate:** Test 9 help / 10 hurt vs 2CE (p = 0.53); mean carried by 3 jobs (−0.016 without them). On Dev it changes rankings in only 19/164 jobs. The earlier "exact same +0.0131 effect" wording is withdrawn.
+- **Calibration claim withdrawn:** MB10k + Platt (fit on Dev) has Test Brier 0.138 / ECE 0.062, better than both ATSW fusions.
+- **ATSW is the most shortcut-prone component:** within-job ρ with linked-skill count 0.55 (gold 0.24), with CV length 0.31 (gold 0.18). It ignores role; its errors are skill-dense wrong-role CVs.
+- **Linker:** 29% of 92 spot-checked sim60 links are wrong (CI 21–39%), 27% partial.
+- **Teacher:** CheckEval margin = mean of the 4 log-odds (r = 1.000); criteria correlate 0.73–0.92; Q2 says yes 72% of the time.
+- **Graph:** training-free ESCO PageRank ties ATSW on Test (0.757 vs 0.751) and adds about as much to MB10k.
+- **DA:** ranking gains carry into DA matched precision (Dev: MB10k 0.534 → 2CE+ATSW 0.582; oracle 0.664). Not saturated.
+- **Leakage checks:** 148 CVs shared by Dev and Test (no evidence the CEs exploit it); 1 Test JD text duplicated in the distillation pool under another ID.
+- **Full pool (1,297 labeled-pool CVs, Stage-1 only):** prediction refuted, since MiniLM keeps 77% / 88% of judged positives in its top 50 (Dev / Test). But nDCG@10 with unjudged = non-relevant falls to 0.31 / 0.55, and only 12% / 44% of MiniLM's top 10 are judged. Headline numbers describe reranking a pre-filtered shortlist.
+- **Latency (MPS, fp16, 1,536 tokens as trained, K = 100):** MB10k 10.0 s p50, 2CE 27.5 s p50; MiniLM bi-encoder over the full pool 4.4 ms. MB10k+ATSW Pareto-dominates 2CE+ATSW on Test.
+
+### Lessons and constraints added
+- Never claim calibration gains for a fusion without a Platt/isotonic baseline on the strongest single model.
+- Never call Dev nDCG "@10" when pools are ≤ 6; always give the random floor.
+- Save CE weights and per-pair fused predictions from every Colab run; four audit tracks were blocked without them.
+- Exclude by text hash, not only by ID, when building unlabeled pools.
+
+### Open questions (next direction: PIVOT to human labels)
+- Does anything here hold on human labels (TalentCLEF 2026 Task A dev)?
+- Does a linker fix + role/seniority features make ATSW add signal on Test-like pools?
+- Does listwise distillation beat pointwise 1-token BCE on the same teacher data?
