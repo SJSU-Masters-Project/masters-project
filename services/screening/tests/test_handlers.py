@@ -75,7 +75,7 @@ def stack(db, tmp_path, monkeypatch, llm, shared):
     url, state = llm
     state["outage"] = False
     kdb, record, models = shared
-    models.gateway.db, models.gateway._checked_at = db, None
+    models.gateway.db, models.gateway._checked_at = None, None  # the Worker below must attach the database
     q.ensure_indexes(db)
     versions.register(db, "v1-off")
     versions.dev_activate(db, "v1-dev")

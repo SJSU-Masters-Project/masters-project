@@ -35,6 +35,8 @@ LLM_KINDS = ["resume.resolve", "application.screen"]
 class Worker:
     def __init__(self, db, version, models, knowledge_db=None):
         self.db, self.version, self.models, self.knowledge_db = db, version, models, knowledge_db
+        if hasattr(models.gateway, "db"):  # every LLM call writes its llm_calls row to this database
+            models.gateway.db = db
         self.stopping = models.stopping
         self.progress = time.monotonic()
         self.current = None
