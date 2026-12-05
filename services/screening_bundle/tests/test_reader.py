@@ -7,7 +7,7 @@ invariant detection, honest "no contribution reconstruction".
 Part 2: the REAL frozen bundle (env ``SCREENING_RUN_BUNDLE``). A skipped real-bundle test is
 NOT a pass of anything; the report must say whether it ran. The real-bundle numbers are
 recomputed here with raw pyarrow (an independent path) and compared with the reader and with the
-reference values transcribed from RUN_BUNDLE_CODEX_BRIEF.md.
+reference values transcribed from the run-bundle brief.
 
 Run (ML interpreter + offline review deps for pyarrow):
   PYTHONPATH=<repo>:<testdeps> SCREENING_RUN_BUNDLE=<bundle> <ml-python> -m pytest \
@@ -268,7 +268,7 @@ def test_threshold_matches_shared_contract():
 BUNDLE = os.environ.get("SCREENING_RUN_BUNDLE")
 real = pytest.mark.skipif(not BUNDLE, reason="SCREENING_RUN_BUNDLE not set (real bundle not read)")
 
-# Reference values transcribed from RUN_BUNDLE_CODEX_BRIEF.md (verified there on 2026-12-01).
+# Reference values transcribed from the run-bundle brief (verified there on 2026-12-01).
 REFERENCE = {
     "main": {
         "pairs": 540, "jobs": 238, "profiles": 538, "in_cat": 451, "null_rows": 21,

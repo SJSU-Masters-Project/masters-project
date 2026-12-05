@@ -1,6 +1,6 @@
 # Careers backend: implementation plan
 
-Owner: Himanshu Jain · Written 2026-10-25 · Executed with Kiro from `.kiro/specs/`
+Owner: Himanshu Jain · Written 2026-10-25 · Specs in `docs/backend/specs/`
 
 ## Where things stand (repo commit d70ba75, 2026-09-28)
 - `backend/` is a scaffold: Django with PyMongo, three placeholder endpoints
@@ -65,11 +65,10 @@ Until then, only the consent flag and the read-only export stub in spec 05 are b
 
 Other services write their own collections, which this backend only reads (spec 05).
 
-## How to run each spec in Kiro
-1. Copy `.kiro/`, `docs/` and `backend/contracts/` into the repo root.
-2. Open the spec's `tasks.md` in Kiro and run tasks one at a time, in order.
-3. After each task: `pytest` and `ruff check` must pass before the next one.
-4. One branch and pull request per spec; Eshan reviews anything touching CI or deployment.
+## How each spec is implemented
+1. Work through the spec's `tasks.md` one task at a time, in order.
+2. After each task: `pytest` and `ruff check` must pass before the next one.
+3. One branch and pull request per spec; Eshan reviews anything touching CI or deployment.
 
 ## Housekeeping to raise with the team
 - The repo's 2026-09-16 team notes assign "portal, API, database, allocation engine and

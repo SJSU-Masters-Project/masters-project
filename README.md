@@ -197,4 +197,4 @@ curl http://localhost:8000/api/v1/profiles/me/shared \
 ```
 
 The MongoDB integration uses PyMongo directly. See `docs/backend/IMPLEMENTATION_PLAN.md`
-and `.kiro/specs/` for the full backend plan.
+and `docs/backend/specs/` for the full backend plan.

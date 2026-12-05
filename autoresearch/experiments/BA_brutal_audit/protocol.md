@@ -1,7 +1,7 @@
 # Protocol — BA: Brutal Adversarial Audit of the Neuro-Symbolic Matching Stack
 
 - **Date locked:** 2026-12-03 (before any audit metric below was computed)
-- **Brief:** `autoresearch/CLAUDE_BRUTAL_AUDIT_AUTORESEARCH_KICKOFF.md` (commit `66b5f67`)
+- **Brief:** the audit brief committed in `66b5f67`
 - **Stance:** adversarial. The goal is to find what breaks, not to confirm prior results.
 - **Seed:** `295` everywhere. Randomization tests: paired sign-flip, `B = 10,000`.
 

@@ -13,7 +13,7 @@
    0.39329663095492884
   ],
   "wrong_or_partial_rate": 0.5652173913043478,
-  "annotator": "single annotator (Claude, LLM) \u2014 not human; treat as indicative",
+  "annotator": "single LLM annotator \u2014 not human; treat as indicative",
   "sampling": "100 unique (side, quote, ESCO label) links, random.seed(295), from 10,915 unique links"
  },
  "links": [
