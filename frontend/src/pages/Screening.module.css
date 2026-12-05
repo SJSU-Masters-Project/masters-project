@@ -1,0 +1,318 @@
+/* Screening pages: skills with evidence, in the platform's card and pill style. */
+.notice {
+    display: flex;
+    gap: 0.6rem;
+    align-items: flex-start;
+    background: var(--color-surface-2, #f2f4f8);
+    border: 1px solid var(--color-border, #d8dee8);
+    border-radius: 12px;
+    padding: 0.9rem 1rem;
+    margin-bottom: 1rem;
+    color: var(--color-text, #1a1f2b);
+}
+.summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+}
+.stat {
+    background: var(--color-surface-1, #ffffff);
+    border: 1px solid var(--color-border, #d8dee8);
+    border-radius: 12px;
+    padding: 0.75rem 1rem;
+    min-width: 150px;
+}
+.statValue {
+    font-size: 1.6rem;
+    font-weight: 700;
+    color: var(--color-primary, #0055a2);
+}
+.statLabel {
+    color: var(--color-text-muted, #4b5565);
+    font-size: 0.9rem;
+}
+.skills {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 0.75rem;
+}
+.skillHead {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+}
+.skillLabel {
+    font-weight: 600;
+    color: var(--color-text, #1a1f2b);
+    text-transform: capitalize;
+    overflow-wrap: anywhere;
+}
+.evidence {
+    margin: 0.5rem 0 0;
+    color: var(--color-text-muted, #4b5565);
+    font-size: 0.92rem;
+    line-height: 1.45;
+}
+.mark {
+    background: rgba(247, 200, 47, 0.35);
+    color: var(--color-text, #1a1f2b);
+    border-radius: 3px;
+    padding: 0 2px;
+}
+.terms {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+.sectionTitle {
+    margin: 1.75rem 0 0.75rem;
+    font-size: 1.15rem;
+    color: var(--color-text, #1a1f2b);
+}
+.bar {
+    position: relative;
+    height: 10px;
+    border-radius: 9999px;
+    background: var(--color-surface-3, #e9edf3);
+    overflow: hidden;
+    min-width: 140px;
+}
+.barAgent,
+.barBase {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    border-radius: 9999px;
+}
+.barAgent {
+    background: var(--color-accent, #f7c82f);
+}
+.barBase {
+    background: var(--color-primary, #0055a2);
+}
+.reqList {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+.reqRow {
+    display: flex;
+    gap: 0.6rem;
+    align-items: flex-start;
+    border: 1px solid var(--color-border, #d8dee8);
+    border-radius: 12px;
+    padding: 0.7rem 0.9rem;
+    background: var(--color-surface-1, #ffffff);
+}
+.reqBody {
+    flex: 1;
+    min-width: 0;
+}
+.icon_linked,
+.icon_resolved {
+    color: var(--color-success-text, #1b5e20);
+    flex: none;
+    margin-top: 2px;
+}
+.icon_inferred {
+    color: var(--color-warning-text, #92400e);
+    flex: none;
+    margin-top: 2px;
+}
+.icon_missing {
+    color: var(--color-text-muted, #4b5565);
+    flex: none;
+    margin-top: 2px;
+}
+.applicant {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+.applicantInfo {
+    flex: 1;
+    min-width: 200px;
+}
+.legend {
+    display: flex;
+    gap: 1rem;
+    font-size: 0.85rem;
+    color: var(--color-text-muted, #4b5565);
+    margin-bottom: 0.75rem;
+    flex-wrap: wrap;
+}
+.swatch {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    margin-right: 0.35rem;
+    vertical-align: -1px;
+}
+.tabs {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+.back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-bottom: 0.75rem;
+    color: var(--color-primary, #0055a2);
+    font-weight: 600;
+    text-decoration: none;
+}
+.dropped {
+    opacity: 0.45;
+}
+.pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.4rem;
+}
+.coverage {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+}
+.rowActions,
+.pickRow {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+.pickRow {
+    margin-top: 0.5rem;
+}
+.inlineSelect {
+    width: auto;
+    max-width: 100%;
+    height: 34px;
+}
+.message {
+    margin: 0.25rem 0 0.5rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--color-text, #1a1f2b);
+}
+.noticeList {
+    margin: 0;
+    padding-left: 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    line-height: 1.45;
+}
+.hiddenGroup {
+    margin-top: 1.25rem;
+}
+.hiddenGroup > summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--color-text, #1a1f2b);
+    margin-bottom: 0.5rem;
+}
+.suggestion {
+    margin-top: 1.75rem;
+}
+.checkList {
+    list-style: none;
+    margin: 0.75rem 0 1rem;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+.checkRow {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+    color: var(--color-text, #1a1f2b);
+    overflow-wrap: anywhere;
+}
+.checkRow input {
+    margin-top: 0.25rem;
+    flex: none;
+}
+.checkList .inlineSelect {
+    margin: 0.4rem 0 0 1.5rem;
+}
+.code {
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+}
+.holdForm {
+    margin-top: 1rem;
+}
+
+/* Admin lists. Below 600px each row becomes a card, with the column name beside each value. */
+.table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--color-surface-1, #ffffff);
+    border: 1px solid var(--color-border, #d8dee8);
+    border-radius: 12px;
+    overflow: hidden;
+    font-size: 0.9rem;
+    color: var(--color-text, #1a1f2b);
+}
+.table th,
+.table td {
+    text-align: left;
+    vertical-align: top;
+    padding: 0.6rem 0.75rem;
+    border-bottom: 1px solid var(--color-border, #d8dee8);
+    overflow-wrap: anywhere;
+}
+.table th {
+    background: var(--color-surface-2, #f2f4f8);
+    color: var(--color-text-muted, #4b5565);
+    font-weight: 600;
+}
+.table tbody tr:last-child td {
+    border-bottom: none;
+}
+@media (max-width: 600px) {
+    .table,
+    .table tbody,
+    .table tr,
+    .table td {
+        display: block;
+    }
+    .table thead {
+        display: none;
+    }
+    .table tr {
+        border-bottom: 1px solid var(--color-border, #d8dee8);
+        padding: 0.4rem 0;
+    }
+    .table tbody tr:last-child {
+        border-bottom: none;
+    }
+    .table td {
+        border-bottom: none;
+        display: grid;
+        grid-template-columns: 8rem minmax(0, 1fr);
+        gap: 0.5rem;
+        padding: 0.3rem 0.75rem;
+    }
+    .table td::before {
+        content: attr(data-label);
+        color: var(--color-text-muted, #4b5565);
+        font-weight: 600;
+    }
+}

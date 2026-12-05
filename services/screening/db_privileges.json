@@ -1,0 +1,444 @@
+{
+ "app_database": "career_portal",
+ "users": {
+  "worker": {
+   "database": "career_portal",
+   "privileges": [
+    {
+     "collection": "tasks",
+     "actions": [
+      "find",
+      "insert",
+      "update",
+      "createIndex"
+     ]
+    },
+    {
+     "collection": "extracted_skills",
+     "actions": [
+      "find",
+      "insert",
+      "update",
+      "createIndex"
+     ]
+    },
+    {
+     "collection": "profile_suggestions",
+     "actions": [
+      "find",
+      "insert",
+      "update",
+      "createIndex"
+     ]
+    },
+    {
+     "collection": "term_resolutions",
+     "actions": [
+      "find",
+      "insert",
+      "update",
+      "remove",
+      "createIndex"
+     ]
+    },
+    {
+     "collection": "inference_cache",
+     "actions": [
+      "find",
+      "insert",
+      "update",
+      "remove",
+      "createIndex"
+     ]
+    },
+    {
+     "collection": "requirement_proposals",
+     "actions": [
+      "find",
+      "insert",
+      "update",
+      "createIndex"
+     ]
+    },
+    {
+     "collection": "match_evaluations",
+     "actions": [
+      "find",
+      "insert",
+      "update",
+      "remove",
+      "createIndex"
+     ]
+    },
+    {
+     "collection": "llm_calls",
+     "actions": [
+      "find",
+      "insert",
+      "remove",
+      "createIndex"
+     ]
+    },
+    {
+     "collection": "llm_monthly",
+     "actions": [
+      "find",
+      "insert",
+      "update"
+     ]
+    },
+    {
+     "collection": "pipeline_versions",
+     "actions": [
+      "find",
+      "insert",
+      "update",
+      "createIndex"
+     ]
+    },
+    {
+     "collection": "drift_daily",
+     "actions": [
+      "find",
+      "insert",
+      "update"
+     ]
+    },
+    {
+     "collection": "drift_limits",
+     "actions": [
+      "find",
+      "insert",
+      "update"
+     ]
+    },
+    {
+     "collection": "resumes",
+     "actions": [
+      "find",
+      "update"
+     ]
+    },
+    {
+     "collection": "applications",
+     "actions": [
+      "find",
+      "update"
+     ]
+    },
+    {
+     "collection": "users",
+     "actions": [
+      "find",
+      "update"
+     ]
+    },
+    {
+     "collection": "jobs",
+     "actions": [
+      "find"
+     ]
+    },
+    {
+     "collection": "job_requirements",
+     "actions": [
+      "find"
+     ]
+    },
+    {
+     "collection": "profiles",
+     "actions": [
+      "find"
+     ]
+    },
+    {
+     "collection": "skill_corrections",
+     "actions": [
+      "find"
+     ]
+    }
+   ],
+   "description": "screening worker"
+  },
+  "purge": {
+   "database": "career_portal",
+   "privileges": [
+    {
+     "collection": "tasks",
+     "actions": [
+      "find",
+      "update",
+      "remove"
+     ]
+    },
+    {
+     "collection": "resumes",
+     "actions": [
+      "find",
+      "update",
+      "remove"
+     ]
+    },
+    {
+     "collection": "users",
+     "actions": [
+      "find",
+      "update",
+      "remove"
+     ]
+    },
+    {
+     "collection": "profiles",
+     "actions": [
+      "find",
+      "remove"
+     ]
+    },
+    {
+     "collection": "applications",
+     "actions": [
+      "find",
+      "update"
+     ]
+    },
+    {
+     "collection": "match_evaluations",
+     "actions": [
+      "find",
+      "update"
+     ]
+    },
+    {
+     "collection": "extracted_skills",
+     "actions": [
+      "find",
+      "remove"
+     ]
+    },
+    {
+     "collection": "profile_suggestions",
+     "actions": [
+      "find",
+      "remove"
+     ]
+    },
+    {
+     "collection": "term_resolutions",
+     "actions": [
+      "find",
+      "update",
+      "remove"
+     ]
+    },
+    {
+     "collection": "inference_cache",
+     "actions": [
+      "find",
+      "remove"
+     ]
+    },
+    {
+     "collection": "skill_corrections",
+     "actions": [
+      "find",
+      "remove"
+     ]
+    },
+    {
+     "collection": "review_requests",
+     "actions": [
+      "find",
+      "update"
+     ]
+    },
+    {
+     "collection": "legal_holds",
+     "actions": [
+      "find",
+      "update"
+     ]
+    },
+    {
+     "collection": "job_requirements",
+     "actions": [
+      "find",
+      "update"
+     ]
+    },
+    {
+     "collection": "jobs",
+     "actions": [
+      "find",
+      "update"
+     ]
+    },
+    {
+     "collection": "companies",
+     "actions": [
+      "find",
+      "update"
+     ]
+    },
+    {
+     "collection": "allocations",
+     "actions": [
+      "find",
+      "update"
+     ]
+    },
+    {
+     "collection": "allocation_rounds",
+     "actions": [
+      "find",
+      "update"
+     ]
+    },
+    {
+     "collection": "audit_runs",
+     "actions": [
+      "find",
+      "update"
+     ]
+    },
+    {
+     "collection": "score_runs",
+     "actions": [
+      "find"
+     ]
+    },
+    {
+     "collection": "match_scores",
+     "actions": [
+      "find",
+      "remove"
+     ]
+    },
+    {
+     "collection": "explanations",
+     "actions": [
+      "find",
+      "remove"
+     ]
+    },
+    {
+     "collection": "deleted_subjects",
+     "actions": [
+      "find",
+      "insert",
+      "update"
+     ]
+    }
+   ],
+   "description": "purge and orphan sweep, team services host"
+  },
+  "services_scheduler": {
+   "database": "career_portal",
+   "privileges": [
+    {
+     "collection": "audit_runs",
+     "actions": [
+      "find",
+      "insert",
+      "update"
+     ]
+    },
+    {
+     "collection": "tasks",
+     "actions": [
+      "find",
+      "insert",
+      "update"
+     ]
+    },
+    {
+     "collection": "score_runs",
+     "actions": [
+      "find",
+      "update"
+     ]
+    },
+    {
+     "collection": "allocation_rounds",
+     "actions": [
+      "find",
+      "update"
+     ]
+    },
+    {
+     "collection": "applications",
+     "actions": [
+      "find"
+     ]
+    },
+    {
+     "collection": "jobs",
+     "actions": [
+      "find"
+     ]
+    },
+    {
+     "collection": "match_evaluations",
+     "actions": [
+      "find"
+     ]
+    },
+    {
+     "collection": "pipeline_versions",
+     "actions": [
+      "find"
+     ]
+    }
+   ],
+   "description": "run duties and fairness runs"
+  },
+  "knowledge_reader_staging": {
+   "database": "knowledge",
+   "privileges": [
+    {
+     "database": "knowledge",
+     "collection": "",
+     "actions": [
+      "find"
+     ]
+    }
+   ],
+   "description": "staging worker search"
+  },
+  "knowledge_reader_production": {
+   "database": "knowledge",
+   "privileges": [
+    {
+     "database": "knowledge",
+     "collection": "",
+     "actions": [
+      "find"
+     ]
+    }
+   ],
+   "description": "production worker search"
+  },
+  "knowledge_loader": {
+   "database": "knowledge",
+   "privileges": [
+    {
+     "database": "knowledge",
+     "collection": "",
+     "actions": [
+      "find",
+      "insert",
+      "update",
+      "createCollection",
+      "createIndex",
+      "createSearchIndexes",
+      "listSearchIndexes",
+      "renameCollectionSameDB",
+      "dropCollection",
+      "collStats",
+      "listCollections"
+     ]
+    }
+   ],
+   "description": "loads a snapshot; access removed after"
+  }
+ }
+}

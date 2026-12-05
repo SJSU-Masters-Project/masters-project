@@ -42,6 +42,8 @@ def get_or_create_external(provider: str, subject: str, email: str, role: str | 
     existing = _col().find_one({"auth.provider": provider, "auth.subject": subject})
     if existing is not None:
         return existing
+    if get_database().deleted_subjects.find_one({"provider": provider, "subject": subject}):
+        return None  # an account deleted moments ago is not re-created by an old or new token
 
     now = utcnow()
     doc = {

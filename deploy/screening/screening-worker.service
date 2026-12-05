@@ -1,0 +1,28 @@
+# The screening worker. Installed by deploy/screening/setup.sh; settings in /etc/screening/screening.env.
+[Unit]
+Description=Screening worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=screening
+EnvironmentFile=/etc/screening/screening.env
+# the environment's Python directly, so the worker itself pings the watchdog
+ExecStart=/opt/screening/current/.venv/bin/python -m screening.worker
+WorkingDirectory=/opt/screening/current
+Restart=on-failure
+RestartSec=10
+# a hung main loop stops pinging and is restarted
+WatchdogSec=300
+# longer than the longest lease (40 minutes); batched tasks stop at a batch boundary
+TimeoutStopSec=2700
+KillSignal=SIGTERM
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/screening /tmp
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

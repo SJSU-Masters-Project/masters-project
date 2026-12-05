@@ -4,6 +4,7 @@ import { api } from '../api'
 import { employmentLabel, formatDate, workModeLabel } from '../format'
 import { Link } from '../router'
 import { useSession } from '../session'
+import { useScreeningStatus } from '../screening'
 import { EmptyState, ErrorState, LoginRequired, Page, PageHeader, Pill, SkeletonGrid, Toast, cx } from '../ui'
 import ui from '../ui.module.css'
 import { CompanyForm, JobFormDialog } from './EmployerForms'
@@ -14,6 +15,7 @@ const STATUS_TONE = { draft: 'muted', open: 'success', closed: 'warning' }
 
 export default function EmployerPage() {
     const { isLoggedIn, isEmployer } = useSession()
+    const screening = useScreeningStatus(isEmployer)
     const [company, setCompany] = useState(null)
     const [jobs, setJobs] = useState([])
     const [loading, setLoading] = useState(true)
@@ -22,6 +24,7 @@ export default function EmployerPage() {
     const [jobDialog, setJobDialog] = useState(null) // { job } when open; job is null for a new one
     const [matchesJob, setMatchesJob] = useState(null)
     const [busyId, setBusyId] = useState(null)
+    const [unreviewed, setUnreviewed] = useState(null) // id of a job that cannot be published before its requirements are saved
     const [toast, setToast] = useState(null)
 
     const load = useCallback(async () => {
@@ -53,12 +56,14 @@ export default function EmployerPage() {
 
     const transition = async (job, action) => {
         setBusyId(job.id)
+        setUnreviewed(null)
         try {
             const updated = await api(`/jobs/${job.id}/${action}`, { method: 'POST' })
             setJobs((cur) => cur.map((j) => (j.id === updated.id ? updated : j)))
             notify('success', action === 'publish' ? 'Job published.' : 'Job closed.')
         } catch (err) {
-            notify('error', err.message || 'That did not work. Please try again.')
+            if (err.code === 'requirements_not_reviewed') setUnreviewed(job.id)
+            else notify('error', err.message || 'That did not work. Please try again.')
         } finally {
             setBusyId(null)
         }
@@ -140,8 +145,22 @@ export default function EmployerPage() {
                                         {employmentLabel(job.employment_type)} · {workModeLabel(job.work_mode)} · {job.openings}{' '}
                                         {job.openings === 1 ? 'opening' : 'openings'} · updated {formatDate(job.updated_at)}
                                     </span>
+                                    {unreviewed === job.id && (
+                                        <span className={ui.fieldError} role="alert">
+                                            Review and save this job's requirements before publishing.{' '}
+                                            <Link to={`/employer/jobs/${job.id}?tab=requirements`}>Review requirements</Link>
+                                        </span>
+                                    )}
                                 </div>
                                 <div className={styles.jobActions}>
+                                    {screening.enabled && (
+                                        <Link
+                                            to={`/employer/jobs/${job.id}${job.status === 'draft' ? '?tab=requirements' : ''}`}
+                                            className="btn contained small"
+                                        >
+                                            {job.status === 'draft' ? 'Requirements' : 'Applicants'}
+                                        </Link>
+                                    )}
                                     {job.status !== 'closed' && (
                                         <button type="button" className="btn outlined small" onClick={() => setJobDialog({ job })}>
                                             Edit

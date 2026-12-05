@@ -109,16 +109,22 @@ export function FormError({ message, lines }) {
 
 export function Dialog({ open, title, onClose, children, actions, maxWidth, scrollBody = false }) {
     const ref = useRef(null)
+    // Focus the dialog when it opens and give focus back to the element that opened it when it closes. This runs
+    // only when `open` changes: callers often pass a new onClose on every render, and refocusing then would pull
+    // focus out of a field after each keystroke.
+    useEffect(() => {
+        if (!open) return undefined
+        const trigger = document.activeElement
+        ref.current?.focus()
+        return () => {
+            if (trigger?.isConnected) trigger.focus()
+        }
+    }, [open])
     useEffect(() => {
         if (!open) return undefined
         const onKey = (e) => e.key === 'Escape' && onClose()
-        const trigger = document.activeElement
         document.addEventListener('keydown', onKey)
-        ref.current?.focus()
-        return () => {
-            document.removeEventListener('keydown', onKey)
-            if (trigger?.isConnected) trigger.focus()
-        }
+        return () => document.removeEventListener('keydown', onKey)
     }, [open, onClose])
     if (!open) return null
     return (

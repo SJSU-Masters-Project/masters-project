@@ -1,0 +1,59 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "PurgeResumeFiles",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucket",
+        "s3:ListBucketVersions"
+      ],
+      "Resource": "arn:aws:s3:::${ResumeBucket}",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": "resumes/*"
+        }
+      }
+    },
+    {
+      "Sid": "DeleteResumeVersions",
+      "Effect": "Allow",
+      "Action": [
+        "s3:DeleteObject",
+        "s3:DeleteObjectVersion"
+      ],
+      "Resource": "arn:aws:s3:::${ResumeBucket}/resumes/*"
+    },
+    {
+      "Sid": "ReadOwnParameters",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetParameter",
+        "ssm:GetParameters"
+      ],
+      "Resource": "arn:aws:ssm:${Region}:${AccountId}:parameter/careers/services/*"
+    },
+    {
+      "Sid": "DecryptParameters",
+      "Effect": "Allow",
+      "Action": "kms:Decrypt",
+      "Resource": "${ParameterKeyArn}",
+      "Condition": {
+        "StringEquals": {
+          "kms:ViaService": "ssm.${Region}.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "Metrics",
+      "Effect": "Allow",
+      "Action": "cloudwatch:PutMetricData",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "cloudwatch:namespace": "Careers/Screening"
+        }
+      }
+    }
+  ]
+}

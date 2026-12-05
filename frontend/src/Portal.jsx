@@ -8,15 +8,12 @@ import JobsPage from './pages/JobsPage'
 import CareerMatchPage from './pages/CareerMatchPage'
 import ProfilePage from './pages/ProfilePage'
 import ResumesPage from './pages/ResumesPage'
+import SkillsPage from './pages/SkillsPage'
+import ApplicationsPage from './pages/ApplicationsPage'
+import JobScreeningPage from './pages/JobScreeningPage'
+import AdminPage from './pages/AdminPage'
 
-function Routes({ path }) {
-    const job = matchPath('/jobs/:id', path)
-    if (path === '/' || path === '/jobs') return <JobsPage />
-    if (job) return <JobDetailPage key={job.id} id={job.id} />
-    if (path === '/career-match') return <CareerMatchPage />
-    if (path === '/profile') return <ProfilePage />
-    if (path === '/resumes') return <ResumesPage />
-    if (path === '/employer') return <EmployerPage />
+function NotFound() {
     return (
         <Page>
             <EmptyState
@@ -30,6 +27,22 @@ function Routes({ path }) {
             </EmptyState>
         </Page>
     )
+}
+
+function Routes({ path }) {
+    const job = matchPath('/jobs/:id', path)
+    const screen = matchPath('/employer/jobs/:id', path)
+    if (path === '/' || path === '/jobs') return <JobsPage />
+    if (job) return <JobDetailPage key={job.id} id={job.id} />
+    if (path === '/career-match') return <CareerMatchPage />
+    if (path === '/profile') return <ProfilePage />
+    if (path === '/resumes') return <ResumesPage />
+    if (path === '/skills') return <SkillsPage notFound={<NotFound />} />
+    if (path === '/employer') return <EmployerPage />
+    if (screen) return <JobScreeningPage key={screen.id} id={screen.id} notFound={<NotFound />} />
+    if (path === '/applications') return <ApplicationsPage notFound={<NotFound />} />
+    if (path === '/admin') return <AdminPage notFound={<NotFound />} />
+    return <NotFound />
 }
 
 export default function Portal() {

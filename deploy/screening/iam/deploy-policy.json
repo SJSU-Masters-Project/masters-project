@@ -1,0 +1,37 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SendDeployDocument",
+      "Effect": "Allow",
+      "Action": "ssm:SendCommand",
+      "Resource": "arn:aws:ssm:${Region}:${AccountId}:document/screening-deploy"
+    },
+    {
+      "Sid": "OnlyThisEnvironmentsScreeningHosts",
+      "Effect": "Allow",
+      "Action": "ssm:SendCommand",
+      "Resource": "arn:aws:ec2:${Region}:${AccountId}:instance/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/environment": "${Environment}"
+        },
+        "ForAnyValue:StringEquals": {
+          "aws:ResourceTag/screening-role": [
+            "worker",
+            "services"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "ReadCommandResults",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:ListCommands",
+        "ssm:ListCommandInvocations"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

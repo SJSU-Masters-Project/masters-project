@@ -875,8 +875,8 @@ def test_screening_openapi_schema_validates_without_warnings(tmp_path):
 
 def test_no_model_or_worker_imports_or_personal_paths_in_screening_http():
     import api.repositories.screening as screening_repo
-    import api.serializers.screening as screening_ser
-    import api.views.screening as screening_views
+    import api.serializers.screening_runs as screening_ser
+    import api.views.screening_runs as screening_views
 
     forbidden = (
         "torch",

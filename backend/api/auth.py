@@ -58,6 +58,8 @@ class DevBearerAuthentication(BaseAuthentication):
         )
         if user is None:
             raise AuthenticationFailed("Could not resolve dev user.")
+        if user.get("status", "active") != "active":
+            raise AuthenticationFailed("This account is being deleted.")
         if user["role"] != role:
             # Do not change the stored role; reject the mismatched token.
             raise AuthenticationFailed("Role does not match the stored user.")

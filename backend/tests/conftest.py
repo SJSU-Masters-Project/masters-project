@@ -8,7 +8,7 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 os.environ.setdefault("DJANGO_DEBUG", "true")
 os.environ.setdefault("CAREERS_DEV_AUTH", "true")
 os.environ.setdefault("DJANGO_SECRET_KEY", "test-only")
-os.environ.setdefault("MONGODB_URI", "mongodb://localhost:27017")
+os.environ.setdefault("MONGODB_URI", "mongodb://localhost:27017/?directConnection=true")
 
 django.setup()
 

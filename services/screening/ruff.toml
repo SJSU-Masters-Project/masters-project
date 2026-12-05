@@ -1,0 +1,15 @@
+line-length = 120
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "I", "B", "UP"]
+# zip() without strict= is the ported code's behaviour; adding strict would change it
+ignore = ["B905"]
+
+[lint.per-file-ignores]
+# long lines kept as ported so the code reads line for line like its origin
+"screening/llm.py" = ["E501"]
+"screening/mechanisms.py" = ["E501"]
+# tests carried over from the study, kept line for line
+"tests/test_mechanisms.py" = ["E501"]
+"tests/test_score.py" = ["E501"]

@@ -1,0 +1,22 @@
+# The screening purge process on the team services host. Installed by deploy/screening/setup.sh.
+[Unit]
+Description=Screening purge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=screening
+EnvironmentFile=/etc/screening/screening.env
+ExecStart=/opt/screening/current/.venv/bin/python -m screening.purge
+WorkingDirectory=/opt/screening/current
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=600
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/screening /tmp
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

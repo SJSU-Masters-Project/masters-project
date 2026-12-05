@@ -1,0 +1,43 @@
+name: screening-textread
+
+# Text-extraction test: 200 TalentCLEF development resumes rendered to PDF and Word with LibreOffice and read back
+# by the worker's reader must keep at least 95% of their linked skills, per format.
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "services/screening/screening/textread.py"
+      - "services/screening/tools/text_extraction_test.py"
+      - ".github/workflows/screening-textread.yml"
+
+jobs:
+  textread:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: services/screening
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libreoffice-writer
+      - run: uv sync --frozen
+      - name: Pinned ESCO files and models (cached by their pins)
+        uses: actions/cache@v4
+        with:
+          path: |
+            services/screening/.data/raw/esco
+            ~/.cache/huggingface/hub
+          key: screening-assets-${{ hashFiles('services/screening/screening/assets.py') }}
+      - run: uv run python -m screening.assets --check || uv run python -m screening.assets
+      - run: uv run python tools/text_extraction_test.py "$RUNNER_TEMP/textread" --n 200
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screening-textread
+          path: |
+            ${{ runner.temp }}/textread/report.json
+            ${{ runner.temp }}/textread/resumes.jsonl

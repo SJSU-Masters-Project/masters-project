@@ -2,6 +2,7 @@ import hashlib
 import os
 import re
 
+from django.conf import settings
 from django.http import FileResponse
 from drf_spectacular.utils import extend_schema
 from rest_framework.parsers import MultiPartParser
@@ -99,8 +100,6 @@ class ResumesView(APIView):
         storage = get_storage()
         storage.save(key, data, content_type)
 
-        from django.conf import settings
-
         doc = {
             "_id": rid,
             "user_id": uid,
@@ -115,16 +114,25 @@ class ResumesView(APIView):
             "created_at": utcnow(),
             "deleted_at": None,
         }
-        try:
-            resumes_repo.insert(doc)
-        except Exception:
-            storage.delete(key)
-            raise
+        if settings.SCREENING_ENABLED:
+            # The screening worker extracts the text; the resume and its task are written together.
+            try:
+                resumes_repo.insert_with_extraction_task(doc)
+            except Exception:
+                storage.delete(key)
+                raise
+            status = "pending"
+        else:
+            try:
+                resumes_repo.insert(doc)
+            except Exception:
+                storage.delete(key)
+                raise
 
-        # Step 7: extract text (never raises to the view).
-        text, status = extract_text(data, file_type)
-        resumes_repo.update_text(rid, text, status, len(text))
-        doc["text_status"] = status
+            # Step 7: extract text (never raises to the view).
+            text, status = extract_text(data, file_type)
+            resumes_repo.update_text(rid, text, status, len(text))
+            doc["text_status"] = status
 
         # Step 8: event.
         emit_event(
@@ -153,8 +161,16 @@ class ResumeDetailView(APIView):
         doc = resumes_repo.get_owned_active(request.user.user_id, resume_id)
         if doc is None:
             raise ApiError(404, "not_found", "Resource not found.")
-        get_storage().delete(doc["storage"]["key"])
-        resumes_repo.soft_delete(resume_id)
+        if settings.SCREENING_ENABLED:
+            # the purge removes the file and everything derived from it, after its legal-hold check
+            from api.deletion import delete_resume
+            from api.mongo import get_database
+            from api.screening import transaction
+
+            transaction(lambda session: delete_resume(get_database(), doc, session))
+        else:
+            get_storage().delete(doc["storage"]["key"])
+            resumes_repo.soft_delete(resume_id)
         profiles_repo.unset_resume_id_if(request.user.user_id, str(doc["_id"]))
         emit_event("resume.deleted", "resume", doc["_id"], {"user_id": str(doc["user_id"])})
         return Response(status=204)

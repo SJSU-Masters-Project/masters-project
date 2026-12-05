@@ -1,0 +1,58 @@
+{
+  "version": "v1-off",
+  "agents": false,
+  "twin_of": "v1",
+  "parity_fingerprint": null,
+  "taggers": {
+    "skill": [
+      "jjzha/jobbert_skill_extraction",
+      "a6211b675e287f3a07ffd4834b8182a2b519589b"
+    ],
+    "knowledge": [
+      "jjzha/jobbert_knowledge_extraction",
+      "9dea9759b7e290413cb4d92e8cae338affab9be4"
+    ]
+  },
+  "linker": [
+    "sentence-transformers/all-MiniLM-L6-v2",
+    "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+  ],
+  "esco": {
+    "version": "v1.2.1",
+    "sha256": {
+      "skills": "94a8c542e0a739b05f3ce9938737dcc0b92a97d1f7fe593e35d905b293967937",
+      "occupations": "e224db28c11712e37b949034a91823134a7a5e1edd0191207eed88cfb52a666c",
+      "groups": "67d7f37b73f972ef2af3366bf119396e6c7a3cd0b3b313ae98a97ce003c139d0"
+    }
+  },
+  "thresholds": {
+    "linking": 0.6,
+    "occupation": 0.55,
+    "placement": 0.45,
+    "bar": 0.25,
+    "optional_weight": 0.5,
+    "inferred_credit": 0.5
+  },
+  "retrieval": {
+    "hits": 50,
+    "passages": 3,
+    "term_candidates": 5,
+    "passage_candidates": 3
+  },
+  "text_cuts": {
+    "u_context": 600,
+    "u_passage": 1200,
+    "u_skill_description": 200,
+    "u_gloss_lead": 200,
+    "t_requirement_description": 300,
+    "t_resume": 6000
+  },
+  "token_limits": {
+    "u": 120,
+    "t": 200,
+    "profile": 1000
+  },
+  "knowledge": null,
+  "llm": null,
+  "reports": {}
+}

@@ -3,7 +3,7 @@ import { useAuth, useClerk } from '@clerk/react'
 import { api, setTokenProvider } from './api'
 import { AccountError, RoleChoice } from './RoleGate'
 
-const SessionContext = createContext(null)
+export const SessionContext = createContext(null)
 
 export function SessionProvider({ children }) {
     const { isLoaded, isSignedIn, getToken, userId } = useAuth()
@@ -38,6 +38,7 @@ export function SessionProvider({ children }) {
             isLoggedIn: Boolean(user),
             isCandidate: user?.role === 'candidate',
             isEmployer: user?.role === 'employer',
+            isAdmin: user?.role === 'admin',
             signOut,
         }),
         [user, signOut]

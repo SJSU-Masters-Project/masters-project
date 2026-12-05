@@ -12,7 +12,7 @@ SJSU Masters project — a two-sided job application portal for companies and st
 
 1. Copy `.env.example` to `.env` (the defaults are safe for local development:
    `DJANGO_DEBUG=true`, `CAREERS_DEV_AUTH=true`).
-2. Start MongoDB 8.0: `docker compose up -d mongo`.
+2. Start MongoDB 8.0 (a single-node replica set with Atlas Search): `docker compose up -d mongo`.
 3. Install backend dependencies:
    `pip install -r requirements.txt -r requirements-dev.txt`.
 4. Create the MongoDB indexes: `cd backend && python manage.py ensure_indexes`.

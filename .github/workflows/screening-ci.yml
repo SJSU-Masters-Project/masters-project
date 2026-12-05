@@ -1,0 +1,55 @@
+name: screening-ci
+
+on:
+  push:
+    paths:
+      - "services/screening/**"
+      - ".github/workflows/screening-ci.yml"
+  pull_request:
+    paths:
+      - "services/screening/**"
+      - ".github/workflows/screening-ci.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      mongo:
+        image: mongodb/mongodb-atlas-local:8.0.38-20261124T121746Z@sha256:7320595f400f078dd2535732e4e046b5a32d84fdc66cd483e210e6fc02aeddaa
+        env:
+          GLIBC_TUNABLES: glibc.pthread.rseq=1
+        ports:
+          - 27017:27017
+      auth-mongo:
+        # access control on, for the database-user privilege tests; a throwaway CI-only account
+        image: mongo:8.0
+        env:
+          GLIBC_TUNABLES: glibc.pthread.rseq=1
+          MONGO_INITDB_ROOT_USERNAME: root
+          MONGO_INITDB_ROOT_PASSWORD: ci-only-root
+        ports:
+          - 27018:27017
+    env:
+      MONGODB_URI: mongodb://localhost:27017/?directConnection=true
+      AUTH_MONGODB_URI: mongodb://root:ci-only-root@localhost:27018/?directConnection=true
+    defaults:
+      run:
+        working-directory: services/screening
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - name: Pinned ESCO files and models (cached by their pins)
+        uses: actions/cache@v4
+        with:
+          path: |
+            services/screening/.data/raw/esco
+            ~/.cache/huggingface/hub
+          key: screening-assets-${{ hashFiles('services/screening/screening/assets.py') }}
+      - run: uv run python -m screening.assets --check || uv run python -m screening.assets
+      - name: Unit, queue and parity tests (tiers 1, 2 and 3a)
+        run: uv run pytest -v --durations=15

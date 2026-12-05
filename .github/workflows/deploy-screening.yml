@@ -1,0 +1,52 @@
+name: deploy-screening
+
+# Deploys a screening-v* tag: to staging at once, then to production after approval of the
+# screening-production environment. Each environment's OIDC role may only send the screening-deploy
+# document to that environment's tagged screening hosts. Any ref other than such a tag is refused.
+on:
+  push:
+    tags: ["screening-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-screening
+  cancel-in-progress: false
+
+jobs:
+  check-ref:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse anything but a screening-v tag
+        run: |
+          [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" =~ ^screening-v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+            || { echo "refused: deploys run only from screening-vX.Y.Z tags, not $GITHUB_REF"; exit 1; }
+
+  staging:
+    needs: check-ref
+    runs-on: ubuntu-latest
+    environment: screening-staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.SCREENING_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Deploy to the staging worker and team services host
+        run: bash deploy/screening/send-deploy.sh "$GITHUB_REF_NAME" staging
+
+  production:
+    needs: staging
+    runs-on: ubuntu-latest
+    environment: screening-production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.SCREENING_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Deploy to the production worker and team services host
+        run: bash deploy/screening/send-deploy.sh "$GITHUB_REF_NAME" production
