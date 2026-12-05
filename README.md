@@ -20,6 +20,20 @@ SJSU Masters project: a two-sided hiring platform for companies and students or 
 - `deploy/`: systemd units, nginx configuration and deploy scripts. `docs/`: backend design notes
   and specs. `meetings/`: meeting notes.
 
+## Documentation
+
+- [`meetings/`](meetings/README.md): weekly advisor and team meeting notes, one note per meeting, indexed by date.
+- [`docs/backend/`](docs/backend/): the API implementation plan, the matching and screening contracts, and the backend
+  specifications.
+- [`services/screening/README.md`](services/screening/README.md) and
+  [`services/screening/RUNBOOK.md`](services/screening/RUNBOOK.md): how the screening service works, how to run it
+  locally, and what to do for every alarm.
+- [`services/matching_worker/README.md`](services/matching_worker/README.md) and
+  [`services/screening_worker/README.md`](services/screening_worker/README.md): the matching and candidate-side
+  screening workers.
+- [`qa/matching/README.md`](qa/matching/README.md) and [`qa/screening/README.md`](qa/screening/README.md):
+  black-box acceptance runs.
+
 ## Local setup
 
 1. Copy `.env.example` to `.env` (the defaults are safe for local development:
@@ -62,7 +76,7 @@ key or instance is used, or `CLERK_ISSUER` has a trailing slash.
 | `DJANGO_SECRET_KEY` | secret | ≥ 50 chars: `python3 -c 'import secrets; print(secrets.token_urlsafe(50))'` |
 | `MONGODB_URI` | secret | Production MongoDB connection string. |
 | `CAREERS_HOST` | variable | `careers.myacademic.org` (bare hostname). |
-| `CLERK_ISSUER` | variable | Production instance's Frontend API URL, e.g. `https://clerk.careers.myacademic.org` — no trailing slash. |
+| `CLERK_ISSUER` | variable | Production instance's Frontend API URL, e.g. `https://clerk.careers.myacademic.org`, with no trailing slash. |
 | `VITE_CLERK_PUBLISHABLE_KEY` | variable | Production instance's `pk_live_…` key (public; it ships in the bundle). |
 | `CLERK_AUTHORIZED_PARTIES` | variable, optional | Defaults to `https://$CAREERS_HOST`. Comma-separate extra origins (e.g. `www.`). |
 | `VITE_API_URL` | variable, optional | Defaults to `https://$CAREERS_HOST/api`. |
@@ -101,7 +115,7 @@ tokens locally (RS256 against Clerk's JWKS) and never calls Clerk per request be
 fetching and caching signing keys. The `Principal` interface (`user_id`, `email`, `role`) is
 unchanged from spec 01, so feature endpoints are unaffected.
 
-Careers uses a **Clerk application created for careers alone** — it does not share a Clerk
+Careers uses a **Clerk application created for careers alone**; it does not share a Clerk
 instance, user pool or session with MyAcademic. Sign-in only finds or creates the careers
 `users` record; it never reads or writes MyAcademic.
 
@@ -115,7 +129,7 @@ instance, user pool or session with MyAcademic. Sign-in only finds or creates th
 
 #### Clerk dashboard setup (one-time handover)
 
-1. Create a **new Clerk application for careers only** — do not reuse any MyAcademic Clerk
+1. Create a **new Clerk application for careers only**; do not reuse any MyAcademic Clerk
    instance, user pool or session.
 2. Add a **custom session-token claim** named `email`, mapped to the user's primary email.
    Clerk does not include email in the session token by default, and the API reads the email
@@ -144,7 +158,7 @@ that needs one gets 403 `role_required`. Only `python manage.py set_admin <email
 #### Frontend sign-in flow
 
 The React portal signs users in with Clerk's components from `@clerk/react` at `/login` and
-`/sign-up` (sign-in, sign-up, sign-out and password reset are all Clerk's — the API has no
+`/sign-up` (sign-in, sign-up, sign-out and password reset are all Clerk's; the API has no
 login endpoints). Call the API through `useApi()` in `frontend/src/api.js`: it calls Clerk's
 `getToken()` before **every** request and sends `Authorization: Bearer <token>`. Session
 tokens are short-lived, so never cache one. After a user's first sign-in, `RoleGate.jsx` asks
