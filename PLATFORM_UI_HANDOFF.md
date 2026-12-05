@@ -12,30 +12,6 @@ Everything below was read from the code. Each rule gives the file it comes from 
 
 If those repos have moved on, check the files named here again before relying on a value.
 
-## 0. If you are an AI coding agent working from this file
-
-Give this file to the agent together with the task. The agent should follow these steps.
-
-**Before writing code, read:**
-1. `EDM-React-New/src/v3/pages/upcomingAssessments.jsx` and `src/css/UpcomingAssessments.module.css`, the page template.
-2. `src/css/App.css` lines 1 to 127, the colour variables.
-3. `src/css/index.css`, the global button rules.
-4. `src/Routes.jsx` and `src/components/layout/Sidebar.jsx`, routing and navigation.
-5. For backend work, `EDM-Node-New/V3/router.js` and the four `caseStudy` files listed at the end of this document.
-
-**Hard rules:**
-- Work only in `EDM-React-New`, `EDM-Node-New` and `EDM-Django`, on a feature branch. Never push to `main` directly. Never touch the `*-MyAcademic` repos or run `to_prod.bat`.
-- Colours only through `var(--color-...)` tokens, written with the slate fallbacks shown in section 4. No new fonts, no new icon library, no react-bootstrap, no styled-components.
-- New pages go in `src/v3/pages/`, registered in `Routes.jsx`. Every API call goes through `src/v3/utils/axios.js`. New Node routes go under `/v3`, mounted with `authenticateUser`, and return `{ success, message, data }`.
-- Every new page handles four states: logged out, loading, error with retry, and empty.
-- Never read, print, copy or commit values from any `.env` file, and never hard-code a key, password or service URL. Refer to configuration only by variable name, and list new variable names in the pull request description.
-- Do not copy anything listed in section 14.
-
-**When finished:**
-- Run Prettier and ESLint on the changed files.
-- Check the page in light and dark mode, and at 375px width.
-- Work through the checklist in section 15 and report each item as done or not done.
-
 ---
 
 ## 1. Where to build

@@ -1,12 +1,24 @@
 # masters-project
 
-SJSU Masters project — a two-sided job application portal for companies and students/job seekers.
+SJSU Masters project: a two-sided hiring platform for companies and students or job seekers.
 
 ## Structure
 
-- `backend/` — Django API with a PyMongo connection layer (no Django ORM, no SQL database).
-- `frontend/` — React + Vite portal interface with company and candidate entry points.
-- `experiments/` — isolated prototypes and research spikes.
+- `backend/`: Django API with a PyMongo connection layer (no Django ORM, no SQL database).
+- `frontend/`: React + Vite portal for candidates, employers and administrators.
+- `services/matching_worker/`: ranks open jobs for a candidate and candidates for a job (frozen MiniLM
+  or the distilled ModernBERT cross-encoder); see its README.
+- `services/screening_worker/` and `services/screening_bundle/`: the candidate-side screening runs
+  shown on the CareerMatch page, live and from a frozen run bundle.
+- `services/screening/`: the screening service. It reads resumes and job postings, links skills to
+  ESCO, runs the term-resolution and skill-inference agents and scores each application by
+  requirement coverage. Its API endpoints and portal pages stay off until `SCREENING_ENABLED` is
+  true; see its README and RUNBOOK.
+- `experiments/` and `autoresearch/`: research prototypes, ranking distillation, evaluation
+  protocols and results.
+- `qa/`: black-box acceptance scripts for matching and screening.
+- `deploy/`: systemd units, nginx configuration and deploy scripts. `docs/`: backend design notes
+  and specs. `meetings/`: meeting notes.
 
 ## Local setup
 
@@ -23,6 +35,8 @@ SJSU Masters project — a two-sided job application portal for companies and st
    - `.env`: `CLERK_ISSUER=https://<dev-instance>.clerk.accounts.dev` (its Frontend API URL).
 8. In another terminal, run `cd frontend && npm install && npm run dev`, then sign up at
    <http://localhost:5173/sign-up>. API calls go to `/api`, which Vite proxies to port 8000.
+9. To run the screening flow end to end (API, screening worker, a stand-in language model and the
+   portal, with demonstration data), follow "Run the portal locally" in `services/screening/README.md`.
 
 ## Production deployment
 
