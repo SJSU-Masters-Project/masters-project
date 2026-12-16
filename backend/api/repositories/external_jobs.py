@@ -4,6 +4,7 @@ import re
 from datetime import timedelta
 
 from bson import ObjectId
+from pymongo import UpdateOne
 
 from api.mongo import get_database
 from api.timeutils import to_iso, utcnow
@@ -57,13 +58,16 @@ def sync_board(source: str, board: str, company: str, listings: list[dict]) -> d
     ]
     if new:
         col.insert_many(new, ordered=False)
+    updates = []
     for sid, item in incoming.items():
         old = existing.get(sid)
         if old is None:
             continue
         changes = {f: item.get(f) for f in FIELDS if old.get(f) != item.get(f)}
         if changes:
-            col.update_one({"_id": old["_id"]}, {"$set": changes})
+            updates.append(UpdateOne({"_id": old["_id"]}, {"$set": changes}))
+    if updates:
+        col.bulk_write(updates, ordered=False)
     if existing:
         col.update_many(
             {**key, "source_id": {"$in": list(existing)}},

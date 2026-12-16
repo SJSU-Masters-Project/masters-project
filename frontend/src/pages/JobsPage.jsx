@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { BriefcaseBusiness, ExternalLink, MapPin, Search, SearchX } from 'lucide-react'
 import { api } from '../api'
 import { EMPLOYMENT_TYPES, WORK_MODES, employmentLabel, workModeLabel } from '../format'
@@ -114,31 +114,39 @@ export default function JobsPage() {
         return () => clearTimeout(t)
     }, [input])
 
+    // Only the newest request of each list may update the page, so a slow earlier answer
+    // cannot replace the results for the filters now on screen.
+    const latest = useRef({ jobs: 0, ext: 0 })
+
     const load = useCallback(async () => {
+        const id = ++latest.current.jobs
         setLoading(true)
         setError(null)
         try {
-            setData(await api('/jobs', { params: { q, work_mode: workMode, employment_type: employmentType, limit: PAGE_SIZE, offset } }))
+            const res = await api('/jobs', {
+                params: { q, work_mode: workMode, employment_type: employmentType, limit: PAGE_SIZE, offset },
+            })
+            if (id === latest.current.jobs) setData(res)
         } catch (err) {
-            setError(err.message || 'Unable to load jobs. Please try again later.')
+            if (id === latest.current.jobs) setError(err.message || 'Unable to load jobs. Please try again later.')
         } finally {
-            setLoading(false)
+            if (id === latest.current.jobs) setLoading(false)
         }
     }, [q, workMode, employmentType, offset])
 
     // Listings from company career sites are extra: if they fail to load, the section is just hidden.
     const loadExt = useCallback(async () => {
+        const id = ++latest.current.ext
         setExtLoading(true)
         try {
-            setExt(
-                await api('/external-jobs', {
-                    params: { q, work_mode: workMode, employment_type: employmentType, limit: PAGE_SIZE, offset: extOffset },
-                })
-            )
+            const res = await api('/external-jobs', {
+                params: { q, work_mode: workMode, employment_type: employmentType, limit: PAGE_SIZE, offset: extOffset },
+            })
+            if (id === latest.current.ext) setExt(res)
         } catch {
-            setExt(null)
+            if (id === latest.current.ext) setExt(null)
         } finally {
-            setExtLoading(false)
+            if (id === latest.current.ext) setExtLoading(false)
         }
     }, [q, workMode, employmentType, extOffset])
 

@@ -1,6 +1,8 @@
 """Listings from employers' public job boards: parsing, syncing and the public endpoint."""
 
+import itertools
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 from api import external_jobs as ej
@@ -220,6 +222,22 @@ def test_fetch_rejects_oversized_responses(monkeypatch):
         ej._read_capped(Resp())
 
 
+def test_fetch_deadline_applies_to_a_slow_trickle(monkeypatch):
+    """read1 returns what has arrived, so the deadline is checked while bytes trickle in."""
+    clock = itertools.count(0, 10)  # each reading is 10 s later than the last
+    monkeypatch.setattr(ej, "time", SimpleNamespace(monotonic=lambda: next(clock)))
+
+    class Trickle:
+        def read(self, n):
+            raise AssertionError("read() waits for the whole chunk; read1() must be used")
+
+        def read1(self, n):
+            return b"x"
+
+    with pytest.raises(ej.FetchError, match="too slow"):
+        ej._read_capped(Trickle())
+
+
 def test_company_list_is_valid():
     boards = ej.load_boards()
     assert len(boards) >= 40
@@ -360,7 +378,9 @@ def test_database_commands_per_board_do_not_grow_with_listings(db):
         get_database.cache_clear()
         try:
             ej.sync([BOARD], fetch=_fetch({"acme": [_job(i) for i in range(n)]}), full_run=False)
-            ej.sync([BOARD], fetch=_fetch({"acme": [_job(i) for i in range(n)]}), full_run=False)
+            # every listing changed: the updates still go out as one batch
+            renamed = [_job(i, title=f"Lead {i}") for i in range(n)]
+            ej.sync([BOARD], fetch=_fetch({"acme": renamed}), full_run=False)
         finally:
             monitoring._LISTENERS.command_listeners.remove(listener)
             get_database.cache_clear()

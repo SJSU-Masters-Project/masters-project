@@ -105,7 +105,8 @@ def is_us_location(text: str | None, us_only_board: bool = False) -> bool:
     a plain "Remote", or a board marked ``us_only`` counts as US.
 
     This is a keyword rule, so a few US cities that share a name abroad (Dublin, CA) are
-    missed; boards that need more get ``us_only`` in the company list.
+    missed, and a city outside the list whose country code is also a state code ("Hamburg, DE")
+    passes; boards that need more get ``us_only`` in the company list.
     """
     if not text:
         return us_only_board
@@ -319,7 +320,9 @@ _opener = urllib.request.build_opener(_HttpsOnlyRedirects)
 def _read_capped(resp) -> bytes:
     deadline = time.monotonic() + FETCH_DEADLINE
     chunks, size = [], 0
-    while chunk := resp.read(256 * 1024):
+    # read1 returns whatever has arrived, so a slow trickle still hits the deadline check.
+    read = getattr(resp, "read1", resp.read)
+    while chunk := read(256 * 1024):
         size += len(chunk)
         if size > MAX_BYTES:
             raise FetchError("response too large")

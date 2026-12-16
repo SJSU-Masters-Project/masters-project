@@ -2,7 +2,7 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const state = { jobs: null, external: null, jobsError: null, externalError: null }
+const state = { jobs: null, external: null, jobsError: null, externalError: null, externalGate: null }
 
 vi.mock('../api', () => ({
     api: vi.fn(async (path) => {
@@ -12,7 +12,11 @@ vi.mock('../api', () => ({
         }
         if (path === '/external-jobs') {
             if (state.externalError) throw Object.assign(new Error('Resource not found.'), { status: 404 })
-            return state.external
+            // Capture the answer when the request is made; a gate holds it back.
+            const res = typeof state.external === 'function' ? state.external() : state.external
+            const gate = state.externalGate
+            if (gate) await gate
+            return res
         }
         throw new Error(`unexpected ${path}`)
     }),
@@ -53,7 +57,7 @@ afterEach(() => {
     act(() => root?.unmount())
     host?.remove()
     root = host = null
-    Object.assign(state, { jobs: null, external: null, jobsError: null, externalError: null })
+    Object.assign(state, { jobs: null, external: null, jobsError: null, externalError: null, externalGate: null })
     api.mockClear()
 })
 
@@ -152,5 +156,34 @@ describe('JobsPage', () => {
         const extParams = api.mock.calls.filter(([p]) => p === '/external-jobs').at(-1)[1].params
         expect(jobsParams).toMatchObject({ employment_type: 'internship', offset: 0 })
         expect(extParams).toMatchObject({ employment_type: 'internship', offset: 0 })
+    })
+
+    it('ignores a slow answer for filters that are no longer selected', async () => {
+        state.jobs = page([JOB])
+        state.external = page([EXTERNAL])
+        const el = await mount()
+
+        // The answer for "Remote" is held back until after the answer for "Internship".
+        let release
+        state.externalGate = new Promise((r) => (release = r))
+        state.external = () => page([{ ...EXTERNAL, id: 'old', title: 'Stale remote role' }])
+        const mode = el.querySelector('select[aria-label="Work mode"]')
+        await act(async () => {
+            mode.value = 'remote'
+            mode.dispatchEvent(new Event('change', { bubbles: true }))
+        })
+        state.externalGate = null
+        state.external = page([{ ...EXTERNAL, id: 'new', title: 'Current internship' }])
+        const type = el.querySelector('select[aria-label="Employment type"]')
+        await act(async () => {
+            type.value = 'internship'
+            type.dispatchEvent(new Event('change', { bubbles: true }))
+        })
+        await act(async () => {})
+        await act(async () => release())
+        await act(async () => {})
+
+        expect(el.textContent).toContain('Current internship')
+        expect(el.textContent).not.toContain('Stale remote role')
     })
 })

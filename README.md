@@ -224,7 +224,7 @@ python manage.py sync_external_jobs
 # Check one board before adding it: prints the US listings kept and the locations dropped
 python manage.py sync_external_jobs --dry-run --board greenhouse:stripe
 
-# Browse the listings (no auth required; same filters and paging as /api/v1/jobs)
+# Browse the listings (no auth required; q, work_mode, employment_type, location, limit, offset)
 curl "http://localhost:8000/api/v1/external-jobs?q=intern&work_mode=remote"
 ```
 
