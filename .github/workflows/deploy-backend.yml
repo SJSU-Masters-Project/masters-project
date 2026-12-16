@@ -42,6 +42,7 @@ jobs:
           RESUME_STORAGE: ${{ vars.RESUME_STORAGE }}
           RESUME_S3_BUCKET: ${{ vars.RESUME_S3_BUCKET }}
           RESUME_S3_REGION: ${{ vars.RESUME_S3_REGION }}
+          EXTERNAL_JOBS_ENABLED: ${{ vars.EXTERNAL_JOBS_ENABLED }}
           DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
           MONGODB_URI: ${{ secrets.MONGODB_URI }}
           APP_VERSION: ${{ github.event.workflow_run.head_sha || github.sha }}

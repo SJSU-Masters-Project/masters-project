@@ -17,6 +17,7 @@ APP=$ROOT/app
 VENV=$ROOT/venv
 DATA=$ROOT/data
 SERVICE=careers-api
+SYNC=careers-jobs-sync
 PYTHON=${PYTHON:-python3.12}
 
 # The .env holds secrets; never leave a copy in /tmp, even when a step below fails.
@@ -58,8 +59,11 @@ chown root:careers "$APP/.env"
 chmod 640 "$APP/.env"
 "$VENV/bin/python" -m compileall -q "$APP/backend"
 
-# 5. (Re)install the systemd unit and restart.
+# 5. (Re)install the systemd units and restart the API. The job-listings sync timer is started
+#    only after the API is healthy (step 6), so its first run never competes with the restart.
 install -m 644 "$APP/deploy/backend/$SERVICE.service" "/etc/systemd/system/$SERVICE.service"
+install -m 644 "$APP/deploy/backend/$SYNC.service" "/etc/systemd/system/$SYNC.service"
+install -m 644 "$APP/deploy/backend/$SYNC.timer" "/etc/systemd/system/$SYNC.timer"
 systemctl daemon-reload
 systemctl enable --quiet "$SERVICE"
 systemctl restart "$SERVICE"
@@ -68,6 +72,10 @@ systemctl restart "$SERVICE"
 for _ in $(seq 1 20); do
   if body=$(curl -fsS --max-time 5 -H "Host: $PUBLIC_HOST" http://127.0.0.1:8000/api/health/); then
     echo "$SERVICE is healthy: $body"
+    # Job listings from company career sites: never fail a healthy deploy over them.
+    systemctl enable --now --quiet "$SYNC.timer" || echo "::warning::could not start $SYNC.timer"
+    systemctl start --no-block "$SYNC.service" || echo "::warning::could not start $SYNC.service"
+    systemctl list-timers --no-pager "$SYNC.timer" || true
     exit 0
   fi
   sleep 2

@@ -17,6 +17,8 @@ RESUME_S3_REGION=${RESUME_S3_REGION:-us-west-2}
 DJANGO_SECRET_KEY=${DJANGO_SECRET_KEY:-}
 MONGODB_URI=${MONGODB_URI:-}
 APP_VERSION=${APP_VERSION:-unknown}
+# Job listings from company career sites (backend/api/external_jobs.py); on unless set to false.
+EXTERNAL_JOBS_ENABLED=${EXTERNAL_JOBS_ENABLED:-true}
 
 errors=0
 err() {
@@ -70,6 +72,11 @@ if [[ -n $CLERK_AUTHORIZED_PARTIES ]]; then
   done
 fi
 
+case $EXTERNAL_JOBS_ENABLED in
+  true | false) ;;
+  *) err "EXTERNAL_JOBS_ENABLED must be true or false." ;;
+esac
+
 case $RESUME_STORAGE in
   local) ;;
   s3) [[ -n $RESUME_S3_BUCKET ]] || err "RESUME_STORAGE is s3, so set the RESUME_S3_BUCKET repository variable." ;;
@@ -106,6 +113,7 @@ put CLERK_AUTHORIZED_PARTIES "$CLERK_AUTHORIZED_PARTIES"
 put MONGODB_URI "$MONGODB_URI"
 put MONGODB_DATABASE "$MONGODB_DATABASE"
 put RESUME_STORAGE "$RESUME_STORAGE"
+put EXTERNAL_JOBS_ENABLED "$EXTERNAL_JOBS_ENABLED"
 # Uploaded resumes live outside the code directory so redeploys never touch them.
 put RESUME_LOCAL_ROOT /opt/careers/data/resumes
 if [[ $RESUME_STORAGE == s3 ]]; then

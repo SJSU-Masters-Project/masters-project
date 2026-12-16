@@ -34,6 +34,8 @@ CAREERS_DEV_AUTH = env_bool("CAREERS_DEV_AUTH", default=False)
 # and its endpoints return 404. On: uploads queue extraction for the screening worker instead of
 # extracting text in the request.
 SCREENING_ENABLED = env_bool("SCREENING_ENABLED", default=False)
+# Job listings from employers' public job boards beside employer-posted jobs (api/external_jobs.py).
+EXTERNAL_JOBS_ENABLED = env_bool("EXTERNAL_JOBS_ENABLED", default=True)
 APP_VERSION = os.getenv("APP_VERSION", "dev")
 
 # Clerk authentication (spec 04). CLERK_ISSUER is the instance's Frontend API URL; the JWKS

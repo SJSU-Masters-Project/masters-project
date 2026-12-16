@@ -5,6 +5,7 @@ from api import views
 from api.views import admin as admin_views
 from api.views import applications as application_views
 from api.views import companies as company_views
+from api.views import external_jobs as external_job_views
 from api.views import health as health_views
 from api.views import jobs as job_views
 from api.views import matching as matching_views
@@ -80,6 +81,8 @@ urlpatterns = [
     path("v1/jobs/<str:job_id>", job_views.job_detail, name="job-detail"),
     path("v1/jobs/<str:job_id>/publish", job_views.job_publish, name="job-publish"),
     path("v1/jobs/<str:job_id>/close", job_views.job_close, name="job-close"),
+    # Listings from employers' public job boards; candidates apply on the employer's site.
+    path("v1/external-jobs", external_job_views.external_jobs, name="external-jobs"),
     path(
         "v1/jobs/<str:job_id>/requirements/retry",
         screening_views.job_requirements_retry,

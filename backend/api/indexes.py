@@ -35,6 +35,21 @@ INDEXES = {
             name="job_text",
         ),
     ],
+    # Listings from employers' public job boards (api/external_jobs.py).
+    "external_jobs": [
+        IndexModel(
+            [("source", 1), ("board", 1), ("source_id", 1)], unique=True, name="source_board_id"
+        ),
+        IndexModel([("status", 1), ("posted_at", -1)], name="status_posted"),
+        IndexModel([("status", 1), ("last_seen_at", 1)], name="status_last_seen"),
+        IndexModel(
+            [("title", "text"), ("company_name", "text")],
+            weights={"title": 3, "company_name": 2},
+            name="external_job_text",
+        ),
+        # Closed listings are deleted 30 days after closing; open ones (closed_at null) stay.
+        IndexModel([("closed_at", 1)], expireAfterSeconds=_TTL_30_DAYS, name="ttl_closed_30d"),
+    ],
     # Spec 03
     "profiles": [
         IndexModel([("user_id", 1)], unique=True, name="user_unique"),

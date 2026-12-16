@@ -1,0 +1,12 @@
+# Installed and enabled by deploy/backend/remote-deploy.sh. Runs the job listings sync every
+# 6 hours; Persistent catches up a run missed while the host was down.
+[Unit]
+Description=Sync job listings from company career sites every 6 hours
+
+[Timer]
+OnCalendar=*-*-* 00/6:00:00
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -63,7 +63,9 @@ the site's own origin (`https://careers.myacademic.org/api/`):
   tab). It writes the production `.env` from the settings below, checks the new code against
   it (`manage.py check --deploy`, `ensure_indexes`), then swaps it into `/opt/careers/app` and
   restarts the `careers-api` systemd service (gunicorn on `127.0.0.1:8000`). Uploaded resumes
-  live in `/opt/careers/data/resumes`, outside the code, so redeploys never touch them.
+  live in `/opt/careers/data/resumes`, outside the code, so redeploys never touch them. Once the
+  API is healthy it also enables the `careers-jobs-sync` timer (see
+  [Jobs from company career sites](#jobs-from-company-career-sites)).
 
 Both workflows fail with a clear message when a setting is missing, a Clerk **development**
 key or instance is used, or `CLERK_ISSUER` has a trailing slash.
@@ -81,6 +83,7 @@ key or instance is used, or `CLERK_ISSUER` has a trailing slash.
 | `CLERK_AUTHORIZED_PARTIES` | variable, optional | Defaults to `https://$CAREERS_HOST`. Comma-separate extra origins (e.g. `www.`). |
 | `VITE_API_URL` | variable, optional | Defaults to `https://$CAREERS_HOST/api`. |
 | `MONGODB_DATABASE`, `RESUME_STORAGE`, `RESUME_S3_BUCKET`, `RESUME_S3_REGION` | variable, optional | Default `career_portal` and `local` storage. |
+| `EXTERNAL_JOBS_ENABLED` | variable, optional | `true` (default) or `false`: show and sync jobs from company career sites. |
 
 ### One-time server setup
 
@@ -204,6 +207,38 @@ curl "http://localhost:8000/api/v1/jobs?q=python&work_mode=hybrid"
 
 Job field mapping for the frontend: `company.name → company`, `employment_type → type`.
 There is no `salary` field in the API.
+
+### Jobs from company career sites
+
+Until employers post their own jobs, the Jobs page also lists current US openings from the
+public job boards of the companies in `backend/api/external_job_boards.json`. These boards
+(Greenhouse, Lever and Ashby) publish their listings for anyone to read, with no key. The
+listings live in their own `external_jobs` collection and are shown in a separate section;
+candidates apply on the company's site, so applications, matching and screening only ever see
+jobs posted here.
+
+```bash
+# Sync every board in the list (about 20 s; the server runs this every 6 hours)
+python manage.py sync_external_jobs
+
+# Check one board before adding it: prints the US listings kept and the locations dropped
+python manage.py sync_external_jobs --dry-run --board greenhouse:stripe
+
+# Browse the listings (no auth required; same filters and paging as /api/v1/jobs)
+curl "http://localhost:8000/api/v1/external-jobs?q=intern&work_mode=remote"
+```
+
+- **Adding a company:** add `{"source": "greenhouse" | "lever" | "ashby", "board": "<board
+  name from the company's job board URL>", "company": "<display name>"}` to the list. Add
+  `"us_only": true` for a board whose locations name no country but are all in the US.
+- **What is stored:** title, company, location, work mode, job type, the posting's link and its
+  date, for at most the 200 newest US listings per board. No descriptions are copied.
+- **Freshness:** a listing that leaves its board is closed on the next sync, and one not seen
+  for 48 hours (for example after its company is removed from the list) stops showing. Closed
+  listings are deleted 30 days later.
+- **Turning it off:** set the `EXTERNAL_JOBS_ENABLED` repository variable to `false` and run
+  **Deploy backend**. The endpoint then returns an empty list, the Jobs page hides the section
+  and the timer's runs do nothing.
 
 ### Profiles and resumes API
 
